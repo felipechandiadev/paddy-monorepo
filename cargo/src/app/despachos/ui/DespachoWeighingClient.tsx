@@ -1,12 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { useTmsSerialPort } from '@/components/layout/TmsAppLayout';
 import { useDispatchWeighingPage } from '@/providers/DispatchWeighingPageProvider';
 import { TruckDispatchForm } from '@/components/weighing/TruckDispatchForm';
 import { DispatchTruckList } from '@/components/weighing/DispatchTruckList';
+import DialogToPrint from '@/shared/components/ui/Dialog/DialogToPrint';
+import type { TruckDispatch } from '@/actions/truckDispatchActions';
+import { TruckWeighingTicketToPrint } from '@/components/weighing/TruckWeighingTicketToPrint';
 
 export const DespachoWeighingClient: React.FC = () => {
   const {
@@ -19,9 +22,17 @@ export const DespachoWeighingClient: React.FC = () => {
   } = useDispatchWeighingPage();
   const { isConnected: serialConnected, lastWeight } = useTmsSerialPort();
 
+  const [printOpen, setPrintOpen] = useState(false);
+  const [printDispatch, setPrintDispatch] = useState<TruckDispatch | null>(null);
+
   const selected =
     dispatches.find((d) => d.id === selectedDispatchId) ?? null;
   const formMode = selectedDispatchId ? 'gross' : 'create';
+
+  const closePrint = useCallback(() => {
+    setPrintOpen(false);
+    setPrintDispatch(null);
+  }, []);
 
   return (
     <main className="flex-1 p-6 overflow-hidden">
@@ -52,7 +63,13 @@ export const DespachoWeighingClient: React.FC = () => {
             serialWeight={lastWeight}
             isSerialConnected={serialConnected}
             onCancel={() => selectDispatch(null)}
-            onGrossFinalized={() => {
+            onGrossFinalized={(final) => {
+              const fromList = dispatches.find((d) => d.id === final.id) ?? null;
+              setPrintDispatch({
+                ...final,
+                producer: final.producer ?? fromList?.producer,
+              });
+              setPrintOpen(true);
               void loadDispatchesToday();
             }}
           />
@@ -65,6 +82,24 @@ export const DespachoWeighingClient: React.FC = () => {
           />
         </div>
       </div>
+
+      <DialogToPrint
+        open={printOpen && !!printDispatch}
+        onClose={closePrint}
+        title={
+          printDispatch
+            ? `Ticket de pesaje — Folio Nº ${printDispatch.id.toLocaleString('es-CL')}`
+            : 'Ticket de pesaje'
+        }
+        printLabel="Imprimir"
+        closeLabel="Cerrar"
+        size="xl"
+        scroll="paper"
+      >
+        {printDispatch ? (
+          <TruckWeighingTicketToPrint truck={printDispatch} variant="dispatch" />
+        ) : null}
+      </DialogToPrint>
     </main>
   );
 };

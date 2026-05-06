@@ -50,7 +50,7 @@ export default async function DespachosListaPage({
   });
 
   return (
-    <TmsAppLayout>
+    <TmsAppLayout serialEnabled>
       <main className="flex-1 p-6">
         <DespachosDataGrid rows={rows} totalRows={total} />
       </main>

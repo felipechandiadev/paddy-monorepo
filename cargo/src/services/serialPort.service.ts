@@ -153,7 +153,24 @@ export class SerialPortService {
         if (ports.length === 0) {
           this.port = await (navigator as any).serial.requestPort();
         } else {
-          this.port = ports[0]; // Usar el primer puerto disponible
+          // Intentar respetar el último puerto guardado (fingerprint USB) si existe
+          const wanted = serialPortConfigStorage.getLastPort();
+          if (wanted) {
+            const match =
+              ports.find((p: any) => {
+                try {
+                  const info = typeof p?.getInfo === 'function' ? p.getInfo() : null;
+                  if (!info?.usbVendorId || !info?.usbProductId) return false;
+                  const fp = `USB ${Number(info.usbVendorId).toString(16)}:${Number(info.usbProductId).toString(16)}`;
+                  return fp === wanted;
+                } catch {
+                  return false;
+                }
+              }) ?? null;
+            this.port = match ?? ports[0];
+          } else {
+            this.port = ports[0]; // Usar el primer puerto disponible
+          }
         }
       }
 

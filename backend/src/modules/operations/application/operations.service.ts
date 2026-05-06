@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, Brackets } from 'typeorm';
+import { Repository, IsNull, Brackets, In } from 'typeorm';
 import * as ExcelJS from 'exceljs';
 import { DateTime } from 'luxon';
 import { formatDateString } from '@shared/utils/luxon-utils';
@@ -817,6 +817,64 @@ export class OperationsService {
       receptionId: savedReception.id,
       ricePrice: Number(savedReception.ricePrice ?? ricePrice),
     };
+  }
+
+  async updateReceptionsRicePriceBatch(
+    receptionIds: number[],
+    ricePrice: number,
+    userId?: number,
+  ): Promise<{ updatedIds: number[]; ricePrice: number }> {
+    const uniqueIds = Array.from(
+      new Set(
+        (Array.isArray(receptionIds) ? receptionIds : [])
+          .map((id) => Number(id))
+          .filter((id) => Number.isFinite(id) && id > 0),
+      ),
+    );
+
+    if (uniqueIds.length === 0) {
+      throw new BadRequestException('Debe indicar al menos una recepción.');
+    }
+
+    if (!Number.isFinite(ricePrice) || ricePrice <= 0) {
+      throw new BadRequestException('El precio por kg debe ser mayor a cero.');
+    }
+
+    return this.receptionsRepository.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(Reception);
+
+      const receptions = await repo.find({
+        where: { id: In(uniqueIds), deletedAt: IsNull() },
+        select: ['id', 'status'],
+      });
+
+      if (receptions.length !== uniqueIds.length) {
+        const foundIds = new Set(receptions.map((r) => Number(r.id)));
+        const missing = uniqueIds.filter((id) => !foundIds.has(id));
+        throw new NotFoundException(
+          `Recepción(es) no encontrada(s): ${missing.join(', ')}`,
+        );
+      }
+
+      const hasSettled = receptions.some(
+        (reception) => reception.status === ReceptionStatusEnum.SETTLED,
+      );
+      if (hasSettled) {
+        throw new BadRequestException(
+          'No se puede editar el precio de una recepción liquidada',
+        );
+      }
+
+      const patch: Partial<Reception> = {
+        ricePrice,
+        updatedAt: new Date(),
+        ...(userId ? { userId } : {}),
+      };
+
+      await repo.update({ id: In(uniqueIds) }, patch);
+
+      return { updatedIds: uniqueIds, ricePrice: Number(ricePrice) };
+    });
   }
 
   async deleteReception(id: number) {

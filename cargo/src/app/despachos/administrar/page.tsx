@@ -11,7 +11,7 @@ export default async function DespachosAdministrarPage() {
   }
 
   return (
-    <TmsAppLayout>
+    <TmsAppLayout serialEnabled>
       <main className="flex-1 p-6" />
     </TmsAppLayout>
   );

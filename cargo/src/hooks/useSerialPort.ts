@@ -39,12 +39,16 @@ function persistSerialConfig() {
  * Hook personalizado para usar el servicio de puerto serial
  */
 export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState(() => serialPortService.getIsConnected());
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastWeight, setLastWeight] = useState<number | null>(null);
-  const [lastRawSample, setLastRawSample] = useState<SerialRawSample | null>(null);
-  const [bytesReceivedTotal, setBytesReceivedTotal] = useState(0);
+  const [lastWeight, setLastWeight] = useState<number | null>(() => serialPortService.readWeight());
+  const [lastRawSample, setLastRawSample] = useState<SerialRawSample | null>(() =>
+    serialPortService.getLastRawSample(),
+  );
+  const [bytesReceivedTotal, setBytesReceivedTotal] = useState(() =>
+    serialPortService.getBytesReceivedTotal(),
+  );
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const isConnectedRef = useRef(false);
   /** Evita que el efecto de auto-conexión vuelva a conectar tras un Desconectar explícito */
@@ -59,6 +63,39 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
   const configuredBaudRate = serialPortService.getConfiguredBaudRate();
   const configuredDataBits = serialPortService.getConfiguredDataBits();
   const configuredParity = serialPortService.getConfiguredParity();
+
+  const startPolling = useCallback(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+    }
+
+    const interval = setInterval(() => {
+      if (!serialPortService.getIsConnected() && isConnectedRef.current) {
+        isConnectedRef.current = false;
+        suppressAutoConnectRef.current = true;
+        setIsConnected(false);
+        const lost = serialPortService.getConnectionLostMessage();
+        if (lost) {
+          setError(lost);
+        }
+        if (pollingIntervalRef.current) {
+          clearInterval(pollingIntervalRef.current);
+          pollingIntervalRef.current = null;
+        }
+        return;
+      }
+
+      const weight = serialPortService.readWeight();
+      if (weight !== null) {
+        setLastWeight(weight);
+      }
+      setLastRawSample(serialPortService.getLastRawSample());
+      setBytesReceivedTotal(serialPortService.getBytesReceivedTotal());
+    }, 100);
+
+    pollingIntervalRef.current = interval;
+  }, []);
 
   // Conectar
   const connect = useCallback(async () => {
@@ -80,30 +117,7 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
         suppressAutoConnectRef.current = false;
         setIsConnected(true);
         persistSerialConfig();
-        const interval = setInterval(() => {
-          if (!serialPortService.getIsConnected() && isConnectedRef.current) {
-            isConnectedRef.current = false;
-            suppressAutoConnectRef.current = true;
-            setIsConnected(false);
-            const lost = serialPortService.getConnectionLostMessage();
-            if (lost) {
-              setError(lost);
-            }
-            if (pollingIntervalRef.current) {
-              clearInterval(pollingIntervalRef.current);
-              pollingIntervalRef.current = null;
-            }
-            return;
-          }
-          const weight = serialPortService.readWeight();
-          if (weight !== null) {
-            setLastWeight(weight);
-          }
-          setLastRawSample(serialPortService.getLastRawSample());
-          setBytesReceivedTotal(serialPortService.getBytesReceivedTotal());
-        }, 100);
-
-        pollingIntervalRef.current = interval;
+        startPolling();
       } else {
         suppressAutoConnectRef.current = true;
         setError(
@@ -116,7 +130,7 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
     } finally {
       setIsConnecting(false);
     }
-  }, [isConnected, isAvailable]);
+  }, [isConnected, isAvailable, startPolling]);
 
   const connectChoosingPort = useCallback(async () => {
     if (!isAvailable) {
@@ -138,29 +152,7 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
         suppressAutoConnectRef.current = false;
         setIsConnected(true);
         persistSerialConfig();
-        const interval = setInterval(() => {
-          if (!serialPortService.getIsConnected() && isConnectedRef.current) {
-            isConnectedRef.current = false;
-            suppressAutoConnectRef.current = true;
-            setIsConnected(false);
-            const lost = serialPortService.getConnectionLostMessage();
-            if (lost) {
-              setError(lost);
-            }
-            if (pollingIntervalRef.current) {
-              clearInterval(pollingIntervalRef.current);
-              pollingIntervalRef.current = null;
-            }
-            return;
-          }
-          const weight = serialPortService.readWeight();
-          if (weight !== null) {
-            setLastWeight(weight);
-          }
-          setLastRawSample(serialPortService.getLastRawSample());
-          setBytesReceivedTotal(serialPortService.getBytesReceivedTotal());
-        }, 100);
-        pollingIntervalRef.current = interval;
+        startPolling();
       } else {
         setIsConnected(false);
         suppressAutoConnectRef.current = true;
@@ -176,7 +168,7 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
     } finally {
       setIsConnecting(false);
     }
-  }, [isAvailable]);
+  }, [isAvailable, startPolling]);
 
   // Desconectar
   const disconnect = useCallback(async () => {
@@ -218,6 +210,18 @@ export function useSerialPort(enabled: boolean = false): UseSerialPortReturn {
       connect();
     }
   }, [enabled, isAvailable, isConnected, connect]);
+
+  // Si el servicio ya estaba conectado (cambio de página), rehidratar polling/estado
+  useEffect(() => {
+    if (!isAvailable) {
+      return;
+    }
+    if (serialPortService.getIsConnected()) {
+      suppressAutoConnectRef.current = false;
+      setIsConnected(true);
+      startPolling();
+    }
+  }, [isAvailable, startPolling]);
 
   // Cleanup al desmontar
   useEffect(() => {

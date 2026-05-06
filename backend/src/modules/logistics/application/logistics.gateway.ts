@@ -79,9 +79,8 @@ export class LogisticsGateway
   }
 
   private async buildMonitorPayload(): Promise<MonitorStatePayload> {
-    const rows = await this.logisticsService.getTurnosByDate(new Date());
+    const rows = await this.logisticsService.getAssignedTurnosInEspera();
     const waitingRaw = rows
-      .filter((r) => r.status === TruckReceptionStatus.ESPERA)
       .map((r) => ({
         id: r.id,
         numero_turno: r.numero_turno,

@@ -238,6 +238,7 @@ export interface SettlementReceptionCandidate {
   seasonId: number;
   guideNumber: string;
   licensePlate: string;
+  riceTypeId?: number | null;
   riceTypeName: string;
   seasonName: string;
   seasonCode: string;

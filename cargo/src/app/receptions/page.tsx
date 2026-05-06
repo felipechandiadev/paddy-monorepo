@@ -49,7 +49,7 @@ export default async function ReceptionsPage({
   });
 
   return (
-    <TmsAppLayout>
+    <TmsAppLayout serialEnabled>
       <main className="flex-1 p-6">
         <ReceptionsDataGrid rows={rows} totalRows={total} />
       </main>

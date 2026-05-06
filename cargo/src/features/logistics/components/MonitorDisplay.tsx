@@ -141,7 +141,7 @@ export const MonitorDisplay: React.FC<MonitorDisplayProps> = ({ state, error }) 
 
       {state && waiting.length === 0 && (
         <p className="text-center text-muted-foreground py-16 text-lg">
-          No hay turnos registrados para hoy.
+          No hay turnos asignados en espera.
         </p>
       )}
 

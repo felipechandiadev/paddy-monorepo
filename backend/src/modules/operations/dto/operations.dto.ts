@@ -5,6 +5,10 @@ import {
   IsBoolean,
   IsEnum,
   IsPositive,
+  IsArray,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsInt,
   Min,
   Max,
   ValidateNested,
@@ -441,6 +445,19 @@ export class CreateReceptionWithAnalysisDto {
 }
 
 export class UpdateReceptionRicePriceDto {
+  @IsNumber()
+  @IsPositive()
+  ricePrice: number;
+}
+
+export class UpdateReceptionRicePriceBatchDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @IsPositive({ each: true })
+  receptionIds: number[];
+
   @IsNumber()
   @IsPositive()
   ricePrice: number;

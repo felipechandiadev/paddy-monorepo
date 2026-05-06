@@ -708,7 +708,7 @@ export default function SettlementToPrint({ settlement }: SettlementToPrintProps
                   <td className={styles.rightAlign}>
                     {formatCurrency(
                       p.amount ??
-                        (settlementPayments.length === 1 ? balanceTotal : 0),
+                        (settlementPayments.length === 1 ? balanceTotalBeforePayments : 0),
                     )}
                   </td>
                   <td>{getPaymentMethodLabel(p.paymentMethod)}</td>

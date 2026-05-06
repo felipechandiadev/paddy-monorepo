@@ -569,6 +569,12 @@ function normalizeSettlementReceptionCandidate(
     seasonId: Number(source.seasonId ?? source.season?.id ?? 0),
     guideNumber: String(source.guideNumber ?? ''),
     licensePlate: String(source.licensePlate ?? ''),
+    riceTypeId:
+      source.riceTypeId === null || source.riceTypeId === undefined
+        ? source.riceType?.id === null || source.riceType?.id === undefined
+          ? null
+          : Number(source.riceType.id)
+        : Number(source.riceTypeId),
     riceTypeName: String(source.riceType?.name ?? ''),
     seasonName: String(source.season?.name ?? ''),
     seasonCode: String(source.season?.code ?? ''),
@@ -1477,6 +1483,69 @@ export async function updateSettlementReceptionRicePrice(
         error instanceof Error
           ? error.message
           : 'No fue posible actualizar el precio por kg.',
+    };
+  }
+}
+
+export async function updateReceptionRicePriceBatch(
+  receptionIds: number[],
+  ricePrice: number,
+): Promise<{
+  success: boolean;
+  data?: { updatedIds: number[]; ricePrice: number };
+  error?: string;
+}> {
+  try {
+    const session = await getServerSession(authOptions);
+    const token = (session?.user as any)?.accessToken;
+
+    if (!token) {
+      return { success: false, error: 'No access token' };
+    }
+
+    const headers = getAuthHeaders(token);
+    const response = await fetch(
+      `${OPERATIONS_API_BASE_URL}/receptions/rice-price/batch`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ receptionIds, ricePrice }),
+        cache: 'no-store',
+      },
+    );
+
+    if (!response.ok) {
+      const errorPayload = await response.json().catch(() => ({}));
+      const errorMessage =
+        Array.isArray(errorPayload?.message)
+          ? errorPayload.message.join(', ')
+          : errorPayload?.message ||
+            `Failed to update receptions rice price batch: ${response.status}`;
+      return { success: false, error: errorMessage };
+    }
+
+    const payload = await response.json();
+    const source = payload?.data ?? payload ?? {};
+
+    return {
+      success: true,
+      data: {
+        updatedIds: Array.isArray(source.updatedIds)
+          ? source.updatedIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+          : Array.isArray(source.receptionIds)
+            ? source.receptionIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+            : [],
+        ricePrice: Number(source.ricePrice ?? ricePrice),
+      },
+    };
+  } catch (error) {
+    throwIfBackendUnavailable(error);
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'No fue posible actualizar el precio por kg (lote).',
     };
   }
 }

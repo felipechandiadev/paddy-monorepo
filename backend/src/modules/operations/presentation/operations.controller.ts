@@ -29,6 +29,7 @@ import {
   UpdateAnalysisRecordDto,
   UpdateAnalysisDryPercentDto,
   UpdateReceptionRicePriceDto,
+  UpdateReceptionRicePriceBatchDto,
 } from '../dto/operations.dto';
 
 /**
@@ -179,6 +180,23 @@ export class OperationsController {
     this.logger.log(`Updating rice price for reception: ${receptionId}`);
     return this.operationsService.updateReceptionRicePrice(
       receptionId,
+      updateDto.ricePrice,
+      userId,
+    );
+  }
+
+  @Patch('receptions/rice-price/batch')
+  @Roles(RoleEnum.ADMIN)
+  async updateReceptionRicePriceBatch(
+    @Body() updateDto: UpdateReceptionRicePriceBatchDto,
+    @GetUser('userId') userId: number,
+  ) {
+    const count = Array.isArray(updateDto?.receptionIds)
+      ? updateDto.receptionIds.length
+      : 0;
+    this.logger.log(`Updating rice price batch for receptions: ${count}`);
+    return this.operationsService.updateReceptionsRicePriceBatch(
+      updateDto.receptionIds,
       updateDto.ricePrice,
       userId,
     );

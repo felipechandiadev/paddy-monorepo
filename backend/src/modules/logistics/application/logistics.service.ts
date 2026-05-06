@@ -171,6 +171,24 @@ export class LogisticsService {
   }
 
   /**
+   * Cola de monitor (sin filtro por fecha):
+   * todas las recepciones en ESPERA con turno asignado.
+   *
+   * Esto permite que el monitor liste turnos asignados de días anteriores
+   * que aún siguen en espera.
+   */
+  async getAssignedTurnosInEspera(): Promise<TruckReception[]> {
+    return this.truckReceptionRepository
+      .createQueryBuilder('tr')
+      .leftJoinAndSelect('tr.producer', 'producer')
+      .where('tr.status = :st', { st: TruckReceptionStatus.ESPERA })
+      .andWhere('tr.numero_turno IS NOT NULL')
+      .orderBy('tr.numero_turno', 'ASC')
+      .addOrderBy('tr.entry_at', 'ASC')
+      .getMany();
+  }
+
+  /**
    * Cola de pesaje despacho: hoy, ESPERA, con tara y sin bruto (orden de llegada).
    */
   async getDispatchTurnosByDate(date: Date): Promise<TruckDispatch[]> {

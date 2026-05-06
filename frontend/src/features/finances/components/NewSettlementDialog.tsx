@@ -24,6 +24,7 @@ import {
   updateSettlement,
   updateSettlementReceptionDryPercent,
   updateSettlementReceptionRicePrice,
+  updateReceptionRicePriceBatch,
   updateAdvanceWithPayment as updateAdvanceWithResult,
 } from '../actions/finances.action';
 import {
@@ -277,6 +278,8 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
   const [ricePriceInput, setRicePriceInput] = useState('');
   const [ricePriceDialogError, setRicePriceDialogError] = useState<string | null>(null);
   const [isSavingRicePrice, setIsSavingRicePrice] = useState(false);
+  const [applyRicePriceToSameType, setApplyRicePriceToSameType] = useState(false);
+  const [applyRicePriceToAllVisible, setApplyRicePriceToAllVisible] = useState(false);
   const [isInterestRateDialogOpen, setIsInterestRateDialogOpen] = useState(false);
   const [editingInterestRateAdvance, setEditingInterestRateAdvance] =
     useState<Advance | null>(null);
@@ -308,8 +311,8 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
       setServiceInvoiceErrors(buildInitialServiceInvoiceErrors());
       setPurchaseInvoice(buildInitialPurchaseInvoice());
       setPurchaseInvoiceErrors({});
-      setPaymentDetails(buildInitialPaymentDetails());
-      setPaymentDetailsErrors({});
+      setPaymentDetails([buildInitialPaymentDetails()]);
+      setPaymentDetailsErrors([]);
       setSummaryValidationMessage(null);
       setIsLoadingSettlement(false);
       setSettlementStatus(null);
@@ -325,6 +328,8 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
       setRicePriceInput('');
       setRicePriceDialogError(null);
       setIsSavingRicePrice(false);
+      setApplyRicePriceToSameType(false);
+      setApplyRicePriceToAllVisible(false);
       setIsInterestRateDialogOpen(false);
       setEditingInterestRateAdvance(null);
       setInterestRateInput('');
@@ -903,6 +908,8 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
     setEditingRicePriceReception(reception);
     setRicePriceInput(String(reception.ricePrice ?? ''));
     setRicePriceDialogError(null);
+    setApplyRicePriceToSameType(false);
+    setApplyRicePriceToAllVisible(false);
     setIsRicePriceDialogOpen(true);
   };
 
@@ -915,6 +922,8 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
     setEditingRicePriceReception(null);
     setRicePriceInput('');
     setRicePriceDialogError(null);
+    setApplyRicePriceToSameType(false);
+    setApplyRicePriceToAllVisible(false);
   };
 
   const saveDryPercent = async () => {
@@ -1000,29 +1009,84 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
     setRicePriceDialogError(null);
 
     try {
-      const result = await updateSettlementReceptionRicePrice(
-        editingRicePriceReception.id,
-        parsedRicePrice,
-      );
+      const targetIds = (() => {
+        if (applyRicePriceToAllVisible) {
+          return receptionCandidates.map((reception) => reception.id);
+        }
 
-      if (!result.success || !result.data) {
-        setRicePriceDialogError(
-          result.error || 'No fue posible actualizar el precio por kg.',
-        );
-        return;
-      }
+        if (applyRicePriceToSameType) {
+          const riceTypeId = editingRicePriceReception.riceTypeId ?? null;
+          const riceTypeName = (editingRicePriceReception.riceTypeName ?? '').trim();
 
-      setReceptionCandidates((prev) =>
-        prev.map((reception) =>
-          reception.id === result.data!.receptionId
-            ? {
-                ...reception,
-                ricePrice: result.data!.ricePrice,
-                estimatedAmount: Math.round(reception.netWeight * result.data!.ricePrice),
+          return receptionCandidates
+            .filter((reception) => {
+              if (riceTypeId) {
+                return Number(reception.riceTypeId ?? 0) === Number(riceTypeId);
               }
-            : reception,
-        ),
-      );
+              return String(reception.riceTypeName ?? '').trim() === riceTypeName;
+            })
+            .map((reception) => reception.id);
+        }
+
+        return [editingRicePriceReception.id];
+      })();
+
+      const uniqueTargetIds = Array.from(new Set(targetIds)).filter((id) => Number(id) > 0);
+
+      if (uniqueTargetIds.length <= 1) {
+        const receptionId = uniqueTargetIds[0] ?? editingRicePriceReception.id;
+        const result = await updateSettlementReceptionRicePrice(
+          receptionId,
+          parsedRicePrice,
+        );
+
+        if (!result.success || !result.data) {
+          setRicePriceDialogError(
+            result.error || 'No fue posible actualizar el precio por kg.',
+          );
+          return;
+        }
+
+        setReceptionCandidates((prev) =>
+          prev.map((reception) =>
+            reception.id === result.data!.receptionId
+              ? {
+                  ...reception,
+                  ricePrice: result.data!.ricePrice,
+                  estimatedAmount: Math.round(reception.netWeight * result.data!.ricePrice),
+                }
+              : reception,
+          ),
+        );
+      } else {
+        const result = await updateReceptionRicePriceBatch(
+          uniqueTargetIds,
+          parsedRicePrice,
+        );
+
+        if (!result.success || !result.data) {
+          setRicePriceDialogError(
+            result.error || 'No fue posible actualizar el precio por kg.',
+          );
+          return;
+        }
+
+        const updatedIdSet = new Set(result.data.updatedIds);
+
+        setReceptionCandidates((prev) =>
+          prev.map((reception) => {
+            if (!updatedIdSet.has(reception.id)) {
+              return reception;
+            }
+
+            return {
+              ...reception,
+              ricePrice: result.data!.ricePrice,
+              estimatedAmount: Math.round(reception.netWeight * result.data!.ricePrice),
+            };
+          }),
+        );
+      }
 
       closeRicePriceDialog(true);
     } catch (error) {
@@ -3028,12 +3092,12 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                                                     val !== null ? Number(val) : null,
                                                   bank:
                                                     val !== null
-                                                      ? selectedProducer.bankAccounts[Number(val)]
+                                                      ? selectedProducer?.bankAccounts?.[Number(val)]
                                                           ?.bankName ?? p.bank
                                                       : p.bank,
                                                   transferAccount:
                                                     val !== null
-                                                      ? selectedProducer.bankAccounts[Number(val)]
+                                                      ? selectedProducer?.bankAccounts?.[Number(val)]
                                                           ?.accountNumber ?? p.transferAccount
                                                       : p.transferAccount,
                                                 }
@@ -3380,6 +3444,47 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
             placeholder="Ej: 520"
             compact
           />
+
+          <div className="space-y-2 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-2">
+            <Switch
+              label="Aplicar a recepciones del mismo tipo de arroz"
+              checked={applyRicePriceToSameType}
+              onChange={(checked) => {
+                if (isSavingRicePrice) return;
+                setApplyRicePriceToSameType(checked);
+                if (checked) setApplyRicePriceToAllVisible(false);
+              }}
+              disabled={isSavingRicePrice}
+            />
+            <Switch
+              label="Aplicar a todas las recepciones visibles"
+              checked={applyRicePriceToAllVisible}
+              onChange={(checked) => {
+                if (isSavingRicePrice) return;
+                setApplyRicePriceToAllVisible(checked);
+                if (checked) setApplyRicePriceToSameType(false);
+              }}
+              disabled={isSavingRicePrice}
+            />
+            <p className="text-[11px] leading-4 text-neutral-600">
+              Se aplicará a{' '}
+              {applyRicePriceToAllVisible
+                ? receptionCandidates.length
+                : applyRicePriceToSameType && editingRicePriceReception
+                  ? receptionCandidates.filter((reception) => {
+                      const riceTypeId = editingRicePriceReception.riceTypeId ?? null;
+                      if (riceTypeId) {
+                        return Number(reception.riceTypeId ?? 0) === Number(riceTypeId);
+                      }
+                      return (
+                        String(reception.riceTypeName ?? '').trim() ===
+                        String(editingRicePriceReception.riceTypeName ?? '').trim()
+                      );
+                    }).length
+                  : 1}{' '}
+              recepción(es).
+            </p>
+          </div>
 
           {ricePriceDialogError && (
             <Alert variant="error">{ricePriceDialogError}</Alert>
