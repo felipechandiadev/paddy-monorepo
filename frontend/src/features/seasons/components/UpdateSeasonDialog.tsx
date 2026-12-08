@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
 import { Button } from '@/shared/components/ui/Button/Button';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { Season } from '../types/seasons.types';
+import { updateSeason } from '../actions/updateSeason.action';
 
 interface UpdateSeasonDialogProps {
   open: boolean;
@@ -15,7 +15,6 @@ interface UpdateSeasonDialogProps {
 }
 
 export default function UpdateSeasonDialog({ open, season, onClose, onSuccess }: UpdateSeasonDialogProps) {
-  const { data: session } = useSession();
   const [name, setName] = useState('');
   const [year, setYear] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -56,24 +55,16 @@ export default function UpdateSeasonDialog({ open, season, onClose, onSuccess }:
     setIsLoading(true);
 
     try {
-      const response = await fetch(`http://localhost:3000/api/v1/configuration/seasons/${season?.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.user?.accessToken}`,
-        },
-        body: JSON.stringify({
-          name,
-          year: parseInt(year),
-          startDate,
-          endDate,
-          isActive: season?.isActive || false,
-        }),
+      const result = await updateSeason(season!.id, {
+        name,
+        year: parseInt(year),
+        startDate,
+        endDate,
+        isActive: season?.isActive || false,
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error al actualizar temporada');
+      if (!result.success) {
+        throw new Error(result.error);
       }
 
       setError('');

@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useSession } from 'next-auth/react';
 import { Button } from '@/shared/components/ui/Button/Button';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { Season } from '../types/seasons.types';
+import { deleteSeason } from '../actions/deleteSeason.action';
 
 interface DeleteSeasonDialogProps {
   open: boolean;
@@ -14,7 +14,6 @@ interface DeleteSeasonDialogProps {
 }
 
 export default function DeleteSeasonDialog({ open, season, onClose, onSuccess }: DeleteSeasonDialogProps) {
-  const { data: session } = useSession();
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -22,16 +21,10 @@ export default function DeleteSeasonDialog({ open, season, onClose, onSuccess }:
     setIsLoading(true);
 
     try {
-      const response = await fetch(`http://localhost:3000/api/v1/configuration/seasons/${season?.id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${session?.user?.accessToken}`,
-        },
-      });
+      const result = await deleteSeason(season!.id);
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error al eliminar temporada');
+      if (!result.success) {
+        throw new Error(result.error);
       }
 
       setError('');

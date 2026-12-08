@@ -2,11 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { DateTime } from 'luxon';
-import { getServerSession } from 'next-auth';
-import { useSession } from 'next-auth/react';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
 import { Button } from '@/shared/components/ui/Button/Button';
 import Alert from '@/shared/components/ui/Alert/Alert';
+import { createSeason } from '../actions/createSeason.action';
 
 interface CreateSeasonDialogProps {
   open: boolean;
@@ -15,7 +14,6 @@ interface CreateSeasonDialogProps {
 }
 
 export default function CreateSeasonDialog({ open, onClose, onSuccess }: CreateSeasonDialogProps) {
-  const { data: session } = useSession();
   const [name, setName] = useState('');
   const [year, setYear] = useState(DateTime.now().year.toString());
   const [startDate, setStartDate] = useState('');
@@ -56,23 +54,15 @@ export default function CreateSeasonDialog({ open, onClose, onSuccess }: CreateS
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/configuration/seasons', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.user?.accessToken}`,
-        },
-        body: JSON.stringify({
-          name,
-          year: parseInt(year),
-          startDate,
-          endDate,
-        }),
+      const result = await createSeason({
+        name,
+        year: parseInt(year),
+        startDate,
+        endDate,
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error al crear temporada');
+      if (!result.success) {
+        throw new Error(result.error);
       }
 
       setName('');
