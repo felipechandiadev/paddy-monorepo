@@ -27,7 +27,7 @@ import {
   mapSeasonOptions,
   toOptionalNumber,
 } from './common/reportUtils';
-import InventoryBalanceBarChart from './common/InventoryBalanceBarChart';
+import InventoryBookMonthSummaryTable from './common/InventoryBookMonthSummaryTable';
 import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 import styles from './InventoryBookReport.module.css';
 
@@ -40,21 +40,6 @@ interface InventoryBookReportProps {
 interface InventoryBookUIFilters {
   seasonId?: number;
   month?: string;
-}
-
-interface InventoryBookDerivedSummary {
-  previousBalance: {
-    deposito: number;
-    propio: number;
-    total: number;
-  };
-  receivedKg: number;
-  purchasedKg: number;
-  closingBalance: {
-    deposito: number;
-    propio: number;
-    total: number;
-  };
 }
 
 function formatMonthLabel(monthKey: string): string {
@@ -92,6 +77,10 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function hasText(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
   seasons,
   initialSeasonId,
@@ -112,6 +101,7 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingReconciliation, setIsExportingReconciliation] = useState(false);
 
   const numberFormatter = useMemo(
     () =>
@@ -213,6 +203,73 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
     }
   }, [filters.seasonId, filters.month, handleSessionExpired]);
 
+  const handleExportReconciliationSettlements = useCallback(async () => {
+    if (!filters.seasonId) {
+      setExportError('Debe seleccionar una temporada para exportar la conciliación.');
+      return;
+    }
+
+    setExportError(null);
+    setIsExportingReconciliation(true);
+
+    try {
+      const params = new URLSearchParams({
+        reconciliation: 'true',
+        seasonId: String(filters.seasonId),
+        status: 'completed',
+        includeDeleted: 'false',
+      });
+
+      const response = await fetch(`/api/settlements/export?${params.toString()}`, {
+        method: 'GET',
+      });
+
+      if (!response.ok) {
+        let message = 'No fue posible exportar liquidaciones para conciliación.';
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const payload = await response.json().catch(() => null);
+          if (payload?.error) {
+            message = payload.error;
+          }
+        }
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const contentDisposition = response.headers.get('content-disposition') || '';
+      const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const plainMatch = contentDisposition.match(/filename=\"?([^\";]+)\"?/i);
+      let fileName = 'liquidaciones-conciliacion.xlsx';
+      if (utf8Match?.[1]) {
+        try {
+          fileName = decodeURIComponent(utf8Match[1]);
+        } catch {
+          fileName = utf8Match[1];
+        }
+      } else if (plainMatch?.[1]) {
+        fileName = plainMatch[1];
+      }
+
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (error) {
+      setExportError(
+        error instanceof Error
+          ? error.message
+          : 'No fue posible exportar liquidaciones para conciliación.',
+      );
+    } finally {
+      setIsExportingReconciliation(false);
+    }
+  }, [filters.seasonId]);
+
   const runReport = useCallback(async () => {
     const seasonId = filters.seasonId;
 
@@ -305,12 +362,13 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
     () => [
       {
         key: 'movementType',
-        label: 'Movimiento',
+        label: 'Mov.',
+        width: '3.25rem',
         render: (row) => {
           const text = row.movementType === 'RECEPTION' ? 'Recepción' : 'Compra';
           return (
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium print:rounded-none print:px-0 print:py-0 print:bg-transparent print:text-[8px] print:font-normal ${
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium print:rounded-none print:px-0 print:py-0 print:bg-transparent print:text-[7px] print:font-normal ${
                 row.movementType === 'RECEPTION'
                   ? 'bg-green-100 text-green-800 print:text-neutral-900'
                   : 'bg-blue-100 text-blue-800 print:text-neutral-900'
@@ -324,89 +382,141 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
       {
         key: 'date',
         label: 'Fecha',
+        width: '6.5rem',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) => formatDateValue(row.date),
       },
       {
         key: 'receptionId',
-        label: 'Guía Recepción',
-        render: (row) => row.receptionId ?? '-',
+        label: 'Guía Rec.',
+        width: '3.25rem',
+        render: (row) =>
+          row.movementType === 'RECEPTION' && row.receptionId != null
+            ? String(row.receptionId)
+            : null,
       },
       {
         key: 'rut',
         label: 'RUT',
-        render: (row) => formatChileanRut(row.rut),
+        width: '5.5rem',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap',
+        render: (row) => (hasText(row.rut) ? formatChileanRut(row.rut) : null),
       },
       {
         key: 'producerName',
         label: 'Agricultor',
-        render: (row) => row.producerName ?? '-',
+        width: '7.5rem',
+        render: (row) => (hasText(row.producerName) ? row.producerName : null),
       },
       {
         key: 'dispatchGuide',
-        label: 'Guía Despacho',
-        render: (row) => row.dispatchGuide ?? '-',
+        label: 'Guía Desp.',
+        width: '3.5rem',
+        render: (row) =>
+          row.movementType === 'RECEPTION' && hasText(row.dispatchGuide)
+            ? row.dispatchGuide
+            : null,
       },
       {
         key: 'receivedKg',
-        label: 'Kilos (Recepción)',
+        label: 'Kg Rec.',
+        width: '4.25rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) =>
-          row.movementType === 'RECEPTION' && row.receivedKg !== null
+          row.movementType === 'RECEPTION' &&
+          row.receivedKg !== null &&
+          row.receivedKg !== undefined
             ? numberFormatter.format(row.receivedKg)
-            : '-',
+            : null,
       },
       {
         key: 'purchaseInvoice',
-        label: 'Factura Compra',
-        render: (row) => row.purchaseInvoice ?? '-',
+        label: 'Fact. Compra',
+        width: '4.5rem',
+        render: (row) =>
+          row.movementType === 'PURCHASE' && hasText(row.purchaseInvoice)
+            ? row.purchaseInvoice
+            : null,
       },
       {
         key: 'purchasedKg',
-        label: 'Kilos (Compra)',
+        label: 'Kg Compra',
+        width: '4.25rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) =>
-          row.movementType === 'PURCHASE' && row.purchasedKg !== null
+          row.movementType === 'PURCHASE' &&
+          row.purchasedKg !== null &&
+          row.purchasedKg !== undefined
             ? numberFormatter.format(row.purchasedKg)
-            : '-',
+            : null,
       },
       {
         key: 'pricePerKg',
-        label: 'PRECIO',
+        label: 'Precio/kg',
+        width: '4.5rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) => {
-          if (row.movementType === 'PURCHASE' && row.purchasedKg && row.totalAmount) {
-            const pricePerKg = row.totalAmount / row.purchasedKg;
+          if (
+            row.movementType === 'PURCHASE' &&
+            row.purchasedKg &&
+            row.totalAmount !== null &&
+            row.totalAmount !== undefined &&
+            row.totalAmount > 0
+          ) {
+            const pricePerKg =
+              row.pricePerKg !== null && row.pricePerKg !== undefined
+                ? row.pricePerKg
+                : row.totalAmount / row.purchasedKg;
             return currencyFormatter.format(pricePerKg);
           }
-          return '-';
+          return null;
         },
       },
       {
         key: 'totalAmount',
-        label: 'TOTAL',
+        label: 'Total neto',
+        width: '5.25rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) =>
-          row.totalAmount !== null
+          row.movementType === 'PURCHASE' &&
+          row.totalAmount !== null &&
+          row.totalAmount !== undefined
             ? currencyFormatter.format(row.totalAmount)
-            : '-',
+            : null,
       },
       {
         key: 'depositoBalanceAfter',
-        label: 'Saldo Depósito (kg)',
+        label: 'Saldo Dep.',
+        width: '5rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) =>
-          row.depositoBalanceAfter !== undefined
+          row.depositoBalanceAfter !== undefined && row.depositoBalanceAfter !== null
             ? numberFormatter.format(row.depositoBalanceAfter)
-            : '-',
+            : null,
       },
       {
         key: 'propioBalanceAfter',
-        label: 'Saldo Propio (kg)',
+        label: 'Saldo Prop.',
+        width: '5rem',
         align: 'right',
+        headerClassName: 'whitespace-nowrap',
+        cellClassName: 'whitespace-nowrap tabular-nums',
         render: (row) =>
-          row.propioBalanceAfter !== undefined
+          row.propioBalanceAfter !== undefined && row.propioBalanceAfter !== null
             ? numberFormatter.format(row.propioBalanceAfter)
-            : '-',
+            : null,
       },
     ],
     [currencyFormatter, numberFormatter],
@@ -475,58 +585,37 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
     return report.movements;
   }, [report]);
 
-  const reportSummary = useMemo<InventoryBookDerivedSummary | null>(() => {
+  const monthSummary = useMemo(() => {
     if (!report) {
       return null;
     }
 
-    const previousBalance = {
-      deposito: toNumeric(report.summary.previousBalance.deposito),
-      propio: toNumeric(report.summary.previousBalance.propio),
-      total: toNumeric(report.summary.previousBalance.total),
-    };
-
-    let receivedKg = 0;
-    let purchasedKg = 0;
-    let closingDeposito = previousBalance.deposito;
-    let closingPropio = previousBalance.propio;
-    let closingTotal = previousBalance.total;
-
-    for (const movement of filteredMovements) {
-      const received = toNumeric(movement.receivedKg);
-      const purchased = toNumeric(movement.purchasedKg);
-      const depositoDelta = toNumeric(movement.depositoDelta);
-      const propioDelta = toNumeric(movement.propioDelta);
-
-      receivedKg += received;
-      purchasedKg += purchased;
-      closingDeposito += depositoDelta;
-      closingPropio += propioDelta;
-      closingTotal += depositoDelta + propioDelta;
-    }
+    const { summary } = report;
 
     return {
       previousBalance: {
-        deposito: round2(previousBalance.deposito),
-        propio: round2(previousBalance.propio),
-        total: round2(previousBalance.total),
+        deposito: round2(toNumeric(summary.previousBalance.deposito)),
+        propio: round2(toNumeric(summary.previousBalance.propio)),
+        total: round2(toNumeric(summary.previousBalance.total)),
       },
-      receivedKg: round2(receivedKg),
-      purchasedKg: round2(purchasedKg),
+      receivedKg: round2(toNumeric(summary.receivedKg)),
+      purchasedKg: round2(toNumeric(summary.purchasedKg)),
       closingBalance: {
-        deposito: round2(closingDeposito),
-        propio: round2(closingPropio),
-        total: round2(closingTotal),
+        deposito: round2(toNumeric(summary.closingBalance.deposito)),
+        propio: round2(toNumeric(summary.closingBalance.propio)),
+        total: round2(toNumeric(summary.closingBalance.total)),
       },
     };
-  }, [filteredMovements, report]);
+  }, [report]);
 
   return (
     <div className="flex flex-col gap-6 p-6 print:p-0 print:gap-4">
       <div className="flex flex-col gap-1 print:hidden">
         <h1 className="text-2xl font-semibold text-foreground">Libro de Existencias</h1>
         <p className="text-sm text-neutral-500">
-          Control de stock por mes separando saldo en Depósito y arroz Propio comprado.
+          Control de stock por mes: recibido por fecha de recepción (paddy neto); comprado por
+          fecha de liquidación (settledAt) de liquidaciones completadas. Use el export de
+          conciliación para comparar con &quot;Paddy comprado (kg)&quot; del Excel.
         </p>
       </div>
 
@@ -573,8 +662,17 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
           disabled={!report || loading || isExporting}
           isLoading={isExporting}
           onClick={() => void handleExportExcel()}
-          ariaLabel="Descargar Excel"
-          title="Descargar a Excel"
+          ariaLabel="Descargar Excel del libro"
+          title="Descargar Libro de Existencias (mes)"
+        />
+        <IconButton
+          icon="table_chart"
+          variant="basicSecondary"
+          disabled={!filters.seasonId || loading || isExportingReconciliation}
+          isLoading={isExportingReconciliation}
+          onClick={() => void handleExportReconciliationSettlements()}
+          ariaLabel="Exportar liquidaciones para conciliación"
+          title="Liquidaciones completadas de la temporada (alineado al libro)"
         />
         <IconButton
           icon="bar_chart"
@@ -639,55 +737,14 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
               </div>
             </div>
 
-            {reportSummary && (
-              <div className={styles.summaryGrid}>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Saldo Anterior Depósito</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.previousBalance.deposito)}
-                  </div>
-                </div>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Saldo Anterior Propio</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.previousBalance.propio)}
-                  </div>
-                </div>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Kilos Recibidos</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.receivedKg)}
-                  </div>
-                </div>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Kilos Comprados</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.purchasedKg)}
-                  </div>
-                </div>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Saldo Cierre Depósito</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.closingBalance.deposito)}
-                  </div>
-                </div>
-                <div className={styles.summaryCard}>
-                  <div className={styles.summaryCardTitle}>Saldo Cierre Propio</div>
-                  <div className={styles.summaryCardValue}>
-                    {numberFormatter.format(reportSummary.closingBalance.propio)}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {reportSummary && (
-              <div className={styles.chartContainer}>
-                <InventoryBalanceBarChart
-                  deposito={reportSummary.closingBalance.deposito}
-                  propio={reportSummary.closingBalance.propio}
-                  numberFormatter={numberFormatter}
-                />
-              </div>
+            {monthSummary && (
+              <InventoryBookMonthSummaryTable
+                previousBalance={monthSummary.previousBalance}
+                receivedKg={monthSummary.receivedKg}
+                purchasedKg={monthSummary.purchasedKg}
+                closingBalance={monthSummary.closingBalance}
+                formatKg={(value) => numberFormatter.format(value)}
+              />
             )}
 
             <div className={styles.tableSection}>
@@ -697,6 +754,8 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
                 columns={movementColumns}
                 rows={filteredMovements}
                 emptyMessage="Sin movimientos para el mes seleccionado."
+                borderedGrid
+                compact
               />
             </div>
 
@@ -707,6 +766,8 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
                 columns={monthlySummaryColumns}
                 rows={seasonSummary.monthly}
                 emptyMessage="Sin resumen mensual disponible para la temporada."
+                borderedGrid
+                compact
               />
             </div>
           </div>
@@ -719,6 +780,7 @@ const InventoryBookReport: React.FC<InventoryBookReportProps> = ({
             <ReportSummaryCard
               title="Total Comprado Temporada"
               value={`${numberFormatter.format(seasonSummary.totals.purchasedKg)} kg`}
+              hint="Solo liquidaciones completadas (fecha liquidación)"
             />
             <ReportSummaryCard
               title="Saldo Final Temporada"

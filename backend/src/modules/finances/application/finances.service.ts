@@ -114,6 +114,46 @@ export class FinancesService {
     return dt ? toJSDate(dt) : null;
   }
 
+  /** Rechaza o corrige años truncados (ej. 206 → 2026) en fechas de liquidación/pago. */
+  private normalizeSettlementCalendarDate(value?: string | null): Date | null {
+    const parsed = this.parseDateOnly(value);
+    if (!parsed) {
+      return null;
+    }
+
+    const year = parsed.getFullYear();
+    if (year >= 1990 && year <= 2100) {
+      return parsed;
+    }
+
+    const repairTwoDigitYear = (twoDigit: number): Date | null => {
+      const repairedYear = 2020 + (twoDigit % 100);
+      if (repairedYear >= 1990 && repairedYear <= 2100) {
+        return new Date(repairedYear, parsed.getMonth(), parsed.getDate(), 0, 0, 0, 0);
+      }
+
+      return null;
+    };
+
+    // Truncado típico: 0206 → 206 (año 206)
+    if (year >= 200 && year <= 299) {
+      const repaired = repairTwoDigitYear(year);
+      if (repaired) {
+        return repaired;
+      }
+    }
+
+    // Otro truncado: 0006 (año 6)
+    if (year >= 0 && year <= 99) {
+      const repaired = repairTwoDigitYear(year);
+      if (repaired) {
+        return repaired;
+      }
+    }
+
+    return parsed;
+  }
+
   private formatDateOnly(value?: Date | string | null): string | null {
     if (!value) {
       return null;
@@ -923,7 +963,8 @@ export class FinancesService {
       receptions.reduce(
         (sum, reception) =>
           sum +
-          Number(reception.netWeight ?? 0) * Number(reception.ricePrice ?? 0),
+          Number(reception.finalNetWeight ?? reception.netWeight ?? 0) *
+            Number(reception.ricePrice ?? 0),
         0,
       ),
     );
@@ -1118,6 +1159,42 @@ export class FinancesService {
 
     const timestamp = `${now.getFullYear()}${padded(now.getMonth() + 1)}${padded(now.getDate())}_${padded(now.getHours())}${padded(now.getMinutes())}${padded(now.getSeconds())}`;
     return `anticipos_${timestamp}.xlsx`;
+  }
+
+  private buildSettlementsExportFileName(): string {
+    const now = new Date();
+    const padded = (value: number) => value.toString().padStart(2, '0');
+
+    const timestamp = `${now.getFullYear()}${padded(now.getMonth() + 1)}${padded(now.getDate())}_${padded(now.getHours())}${padded(now.getMinutes())}${padded(now.getSeconds())}`;
+    return `liquidaciones_${timestamp}.xlsx`;
+  }
+
+  private getSettlementPaymentsTotalFromCalculationDetails(
+    calculationDetails: unknown,
+  ): number {
+    if (!calculationDetails || typeof calculationDetails !== 'object') {
+      return 0;
+    }
+
+    const o = calculationDetails as Record<string, unknown>;
+    const listRaw = Array.isArray(o.paymentDetailsList)
+      ? (o.paymentDetailsList as Array<Record<string, unknown>>)
+      : null;
+
+    const singleRaw =
+      o.paymentDetails && typeof o.paymentDetails === 'object'
+        ? (o.paymentDetails as Record<string, unknown>)
+        : null;
+
+    const rows = listRaw?.length ? listRaw : singleRaw ? [singleRaw] : [];
+
+    return rows.reduce((sum, raw) => {
+      const amountRaw = (raw as any).amount;
+      const amount =
+        amountRaw === null || amountRaw === undefined ? NaN : Number(amountRaw);
+      const safe = Number.isFinite(amount) && amount > 0 ? amount : 0;
+      return sum + safe;
+    }, 0);
   }
 
   private getAdvanceDateSearchValue(value?: Date | string | null): string {
@@ -1475,6 +1552,164 @@ export class FinancesService {
 
     return {
       fileName: this.buildAdvancesExportFileName(),
+      fileBuffer,
+    };
+  }
+
+  async generateSettlementsExcel(
+    producerId?: number,
+    status?: SettlementStatusEnum,
+    includeDeleted = true,
+    search?: string,
+    sort?: string,
+    sortField?: string,
+    filters?: string,
+    seasonId?: number,
+  ): Promise<{ fileName: string; fileBuffer: Buffer }> {
+    const settlementsResult = await this.getAllSettlements(
+      producerId,
+      status,
+      search,
+      sort,
+      sortField,
+      filters,
+      undefined,
+      undefined,
+      seasonId,
+    );
+
+    const settlements = Array.isArray(settlementsResult)
+      ? settlementsResult
+      : settlementsResult.data;
+
+    const filtered = includeDeleted
+      ? settlements
+      : settlements.filter((s: any) => !s?.deletedAt);
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Paddy';
+    workbook.created = new Date();
+
+    const worksheet = workbook.addWorksheet('Liquidaciones');
+    worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+    worksheet.columns = [
+      { header: 'Folio', key: 'id' },
+      { header: 'Productor', key: 'producerName' },
+      { header: 'Temporada', key: 'seasonCode' },
+      { header: 'Neto paddy (CLP)', key: 'netRiceAmount' },
+      { header: 'IVA Paddy (CLP)', key: 'riceVatAmount' },
+      { header: 'Total Paddy (CLP)', key: 'totalRiceAmount' },
+      { header: 'Paddy neto (kg)', key: 'totalPaddyNetoKg' },
+      { header: 'Anticipos (CLP)', key: 'totalAdvances' },
+      { header: 'Neto interes (CLP)', key: 'interestNet' },
+      { header: 'IVA interes (CLP)', key: 'interestVat' },
+      { header: 'Total interes (CLP)', key: 'interestTotal' },
+      { header: 'Neto servicios (CLP)', key: 'servicesNet' },
+      { header: 'IVA servicios (CLP)', key: 'servicesVat' },
+      { header: 'Total servicios (CLP)', key: 'servicesTotal' },
+      { header: 'Neto liquidacion (CLP)', key: 'liquidationNet' },
+      { header: 'IVA liquidacion (CLP)', key: 'liquidationVat' },
+      { header: 'Total liquidacion (CLP)', key: 'liquidationTotal' },
+      { header: 'Pagos (CLP)', key: 'paymentsTotal' },
+      { header: 'Saldo (CLP)', key: 'balance' },
+      { header: 'Estado', key: 'statusLabel' },
+      { header: 'Fecha creación', key: 'createdAt' },
+      { header: 'Fecha liquidación', key: 'settledAt' },
+      { header: 'Paddy comprado (kg)', key: 'purchasedPaddyNetoKg' },
+      { header: 'Paddy en liquidación (kg)', key: 'paddyNetoEnLiquidacionKg' },
+    ];
+
+    filtered.forEach((settlement: any) => {
+      const summary =
+        settlement?.calculationDetails &&
+        typeof settlement.calculationDetails === 'object' &&
+        (settlement.calculationDetails as any).summary &&
+        typeof (settlement.calculationDetails as any).summary === 'object'
+          ? ((settlement.calculationDetails as any).summary as Record<
+              string,
+              unknown
+            >)
+          : {};
+
+      const netRiceAmount = this.getSettlementNetRiceAmount(settlement);
+      const riceVatAmount = this.getSettlementRiceVatAmount(settlement);
+      const totalRiceAmount = this.getSettlementTotalRiceAmount(settlement);
+      const totalAdvances = this.getSettlementAdvancesAmount(settlement);
+
+      const paymentsTotal = this.getSettlementPaymentsTotalFromCalculationDetails(
+        settlement?.calculationDetails,
+      );
+
+      const amountDue =
+        this.toNumber(settlement?.amountDue) ||
+        this.toNumber((summary as any).finalBalance) ||
+        0;
+      const balance = amountDue - paymentsTotal;
+
+      worksheet.addRow({
+        id: Number(settlement?.id ?? 0),
+        producerName: String(settlement?.producer?.name ?? ''),
+        seasonCode: String(settlement?.season?.code ?? ''),
+        netRiceAmount: Number(netRiceAmount ?? 0),
+        riceVatAmount: Number(riceVatAmount ?? 0),
+        totalRiceAmount: Number(totalRiceAmount ?? 0),
+        totalPaddyNetoKg: Number(settlement?.totalPaddyNetoKg ?? 0),
+        totalAdvances: Number(totalAdvances ?? 0),
+        interestNet: Number(settlement?.interestNet ?? 0),
+        interestVat: Number(settlement?.interestVat ?? 0),
+        interestTotal: Number(settlement?.interestTotal ?? 0),
+        servicesNet: Number(settlement?.servicesNet ?? 0),
+        servicesVat: Number(settlement?.servicesVat ?? 0),
+        servicesTotal: Number(settlement?.servicesTotal ?? 0),
+        liquidationNet: Number(settlement?.liquidationNet ?? 0),
+        liquidationVat: Number(settlement?.liquidationVat ?? 0),
+        liquidationTotal: Number(settlement?.liquidationTotal ?? 0),
+        paymentsTotal: Number(paymentsTotal ?? 0),
+        balance: Number(balance ?? 0),
+        statusLabel: this.getSettlementStatusLabel(settlement as Settlement),
+        createdAt: this.formatDateTimeValue(settlement?.createdAt ?? null),
+        settledAt: this.formatDateTimeValue(settlement?.settledAt ?? null),
+        purchasedPaddyNetoKg: Number(settlement?.purchasedPaddyNetoKg ?? 0),
+        paddyNetoEnLiquidacionKg: Number(settlement?.paddyNetoEnLiquidacionKg ?? 0),
+      });
+    });
+
+    const headerRow = worksheet.getRow(1);
+    headerRow.font = { bold: true };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    worksheet.autoFilter = {
+      from: 'A1',
+      to: 'Y1',
+    };
+
+    // CLP columns formatting
+    ['D','E','F','H','I','J','K','L','M','N','O','P','Q','R','S'].forEach((col) => {
+      worksheet.getColumn(col).numFmt = '$#,##0';
+    });
+    // Kg (vinculado, comprado, en liquidación)
+    ['G', 'W', 'X'].forEach((col) => {
+      worksheet.getColumn(col).numFmt = '#,##0';
+    });
+
+    worksheet.columns.forEach((column) => {
+      let maxLength = 12;
+      column.eachCell({ includeEmpty: true }, (cell) => {
+        const cellValue =
+          cell.value === null || cell.value === undefined ? '' : String(cell.value);
+        maxLength = Math.max(maxLength, cellValue.length + 2);
+      });
+      column.width = Math.min(maxLength, 45);
+    });
+
+    const rawBuffer = await workbook.xlsx.writeBuffer();
+    const fileBuffer = Buffer.isBuffer(rawBuffer)
+      ? rawBuffer
+      : Buffer.from(rawBuffer as ArrayBuffer);
+
+    return {
+      fileName: this.buildSettlementsExportFileName(),
       fileBuffer,
     };
   }
@@ -2236,6 +2471,8 @@ export class FinancesService {
         return `${settlement.status ?? ''} ${this.getSettlementStatusLabel(settlement as Settlement)}`.trim();
       case 'createdAt':
         return this.getSettlementDateSearchValue(settlement.createdAt);
+      case 'settledAt':
+        return this.getSettlementDateSearchValue(settlement.settledAt);
       default:
         return '';
     }
@@ -2281,6 +2518,10 @@ export class FinancesService {
         const parsedCreatedAt = this.parseDateInput(settlement.createdAt);
         return parsedCreatedAt ? parsedCreatedAt.getTime() : 0;
       }
+      case 'settledAt': {
+        const parsedSettledAt = this.parseDateInput(settlement.settledAt);
+        return parsedSettledAt ? parsedSettledAt.getTime() : 0;
+      }
       default: {
         const parsedFallbackDate = this.parseDateInput(settlement.createdAt);
         return parsedFallbackDate ? parsedFallbackDate.getTime() : 0;
@@ -2298,6 +2539,7 @@ export class FinancesService {
     filters?: string,
     page?: number,
     limit?: number,
+    seasonId?: number,
   ) {
     const where: Record<string, unknown> = {};
     if (producerId) {
@@ -2305,6 +2547,9 @@ export class FinancesService {
     }
     if (status) {
       where.status = status;
+    }
+    if (seasonId) {
+      where.seasonId = seasonId;
     }
 
     const settlements = await this.settlementsRepository.find({
@@ -2314,9 +2559,46 @@ export class FinancesService {
       order: { createdAt: 'DESC' },
     });
 
-    const settlementsWithBreakdown = settlements.map((settlement) =>
-      this.withSettlementFinancialBreakdown(settlement),
-    );
+    const settlementIds = settlements.map((s) => Number(s.id)).filter((id) => Number.isFinite(id) && id > 0);
+    const paddyNetoBySettlementId = new Map<number, number>();
+
+    if (settlementIds.length > 0) {
+      const rows = await this.receptionsRepository
+        .createQueryBuilder('reception')
+        .innerJoin(Settlement, 'settlement', 'settlement.id = reception.settlementId')
+        .select('reception.settlementId', 'settlementId')
+        .addSelect('SUM(COALESCE(reception.finalNetWeight, reception.netWeight, 0))', 'totalPaddyNetoKg')
+        .where('reception.deletedAt IS NULL')
+        .andWhere('reception.settlementId IN (:...ids)', { ids: settlementIds })
+        .andWhere('reception.seasonId = settlement.seasonId')
+        .groupBy('reception.settlementId')
+        .getRawMany<{ settlementId: string | number; totalPaddyNetoKg: string | number }>();
+
+      rows.forEach((row) => {
+        const id = Number(row.settlementId);
+        const total = Number(row.totalPaddyNetoKg);
+        if (Number.isFinite(id) && id > 0) {
+          paddyNetoBySettlementId.set(id, Number.isFinite(total) ? total : 0);
+        }
+      });
+    }
+
+    const settlementsWithBreakdown = settlements.map((settlement) => {
+      const withBreakdown = this.withSettlementFinancialBreakdown(settlement) as any;
+      const linkedPaddyKg = paddyNetoBySettlementId.get(Number(settlement.id)) ?? 0;
+      const isAnnulled = Boolean(settlement.deletedAt);
+      const isCompleted =
+        settlement.status === SettlementStatusEnum.COMPLETED && !isAnnulled;
+      const isDraft =
+        settlement.status === SettlementStatusEnum.DRAFT && !isAnnulled;
+
+      return {
+        ...withBreakdown,
+        totalPaddyNetoKg: linkedPaddyKg,
+        purchasedPaddyNetoKg: isCompleted ? linkedPaddyKg : 0,
+        paddyNetoEnLiquidacionKg: isDraft ? linkedPaddyKg : 0,
+      };
+    });
 
     const normalizedSearch = this.normalizeText(search ?? '');
     const parsedFilters = this.parseGridFilters(filters);
@@ -2346,6 +2628,7 @@ export class FinancesService {
           this.getSettlementFieldSearchValue(settlement, 'liquidationTotal'),
           this.getSettlementFieldSearchValue(settlement, 'status'),
           this.getSettlementFieldSearchValue(settlement, 'createdAt'),
+          this.getSettlementFieldSearchValue(settlement, 'settledAt'),
         ];
 
         return searchFields.some((fieldValue) =>
@@ -2538,7 +2821,8 @@ export class FinancesService {
               ? Number(reception.dryPercent)
               : 0;
 
-        const paddyKg = Number(reception.netWeight ?? 0);
+        // Kilos a valorizar: paddy neto (post análisis); si no hay, peso neto (bruto - tara)
+        const paddyKg = Number(reception.finalNetWeight ?? reception.netWeight ?? 0);
         const ricePrice = Number(reception.ricePrice ?? 0);
         const paddySubTotal = this.roundCurrency(paddyKg * ricePrice);
         const paddyVat = this.roundCurrency(
@@ -3143,7 +3427,7 @@ export class FinancesService {
         paymentList[0] ?? {};
 
       const settledAt =
-        this.parseDateInput(
+        this.normalizeSettlementCalendarDate(
           typeof primaryPaymentInfo.paymentDate === 'string'
             ? (primaryPaymentInfo.paymentDate as string)
             : null,
@@ -3221,7 +3505,8 @@ export class FinancesService {
           type: TransactionTypeEnum.SETTLEMENT,
           amount,
           transactionDate: paymentInfo.paymentDate
-            ? this.parseDateOnly(paymentInfo.paymentDate as string) ?? new Date()
+            ? this.normalizeSettlementCalendarDate(paymentInfo.paymentDate as string) ??
+              new Date()
             : new Date(),
           referenceNumber: paymentInfo.referenceNumber
             ? String(paymentInfo.referenceNumber).trim() || null

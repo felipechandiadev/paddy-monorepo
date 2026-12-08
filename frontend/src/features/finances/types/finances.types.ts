@@ -181,6 +181,13 @@ export interface Settlement {
   producerId: number;
   seasonId: number;
   status: 'draft' | 'completed' | 'cancelled';
+  /** Suma de Paddy neto (finalNetWeight ?? netWeight) de recepciones vinculadas (misma temporada). */
+  totalPaddyNetoKg?: number;
+  /** Kg comprados (libro de existencias): solo liquidación completada y no anulada. */
+  purchasedPaddyNetoKg?: number;
+  /** Kg en pre-liquidación (borrador). */
+  paddyNetoEnLiquidacionKg?: number;
+  settledAt?: string | null;
   totalReceptions: number;
   totalPrice: number;
   totalDiscounts: number;
@@ -243,6 +250,8 @@ export interface SettlementReceptionCandidate {
   seasonName: string;
   seasonCode: string;
   netWeight: number;
+  /** Paddy neto (post análisis). Si no existe, usar netWeight. */
+  finalNetWeight?: number | null;
   ricePrice: number;
   estimatedAmount: number;
   status: 'cancelled' | 'analyzed' | 'settled';

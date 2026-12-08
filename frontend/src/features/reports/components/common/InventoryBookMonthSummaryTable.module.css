@@ -1,0 +1,95 @@
+.wrapper {
+  margin-bottom: 1rem;
+}
+
+.title {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #111827;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  max-width: 32rem;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.labelHeader,
+.numericHeader,
+.rowLabel,
+.numericCell {
+  border: 1px solid #374151;
+  padding: 0.4rem 0.55rem;
+}
+
+.labelHeader {
+  background: #f3f4f6;
+}
+
+.numericHeader {
+  background: #f3f4f6;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rowLabel {
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  background: #ffffff;
+  white-space: nowrap;
+}
+
+.numericCell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #111827;
+  min-width: 5.5rem;
+}
+
+.rowEmphasized .rowLabel,
+.rowEmphasized .numericCell {
+  background: #f9fafb;
+  font-weight: 800;
+}
+
+@media print {
+  .wrapper {
+    margin-bottom: 0.25rem;
+    page-break-inside: avoid;
+  }
+
+  .title {
+    font-size: 9px;
+    margin-bottom: 0.2rem;
+  }
+
+  .table {
+    max-width: 100%;
+    font-size: 8px;
+  }
+
+  .labelHeader,
+  .numericHeader,
+  .rowLabel,
+  .numericCell {
+    padding: 0.15rem 0.25rem;
+  }
+
+  .numericCell {
+    min-width: 0;
+  }
+}

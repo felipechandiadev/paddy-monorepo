@@ -253,6 +253,97 @@ export class AnalyticsService {
     return this.formatMonthKey(parsed);
   }
 
+  /** Rango de años aceptables para agrupar movimientos del libro de existencias. */
+  private getInventoryBookYearBounds(season: Season): { minYear: number; maxYear: number } {
+    const start = this.parseDateInput(season.startDate);
+    const end = this.parseDateInput(season.endDate);
+    const startYear = start?.getFullYear() ?? new Date().getFullYear();
+    const endYear = end?.getFullYear() ?? startYear;
+
+    return {
+      minYear: Math.min(startYear, endYear) - 1,
+      maxYear: Math.max(startYear, endYear) + 1,
+    };
+  }
+
+  private toInventoryBookMonthKeyFromDate(
+    value: Date | string | null | undefined,
+    yearBounds: { minYear: number; maxYear: number },
+  ): string | null {
+    const monthKey = this.toMonthKeyFromDate(value);
+    if (!monthKey) {
+      return null;
+    }
+
+    const year = Number(monthKey.slice(0, 4));
+    if (!Number.isFinite(year) || year < yearBounds.minYear || year > yearBounds.maxYear) {
+      return null;
+    }
+
+    return monthKey;
+  }
+
+  private getInventoryBookReceptionDate(reception: Reception): Date | null {
+    return (
+      this.parseDateInput(reception.receptionDate) ??
+      this.parseDateInput(reception.createdAt)
+    );
+  }
+
+  /**
+   * Corrige años truncados típicos en BD (ej. 0206-05-25 → 2026-05-25) cuando el año
+   * reparado cae dentro del rango de la temporada.
+   */
+  private repairInventoryBookDateYear(
+    date: Date,
+    yearBounds: { minYear: number; maxYear: number },
+  ): Date | null {
+    const year = date.getFullYear();
+    if (year >= yearBounds.minYear && year <= yearBounds.maxYear) {
+      return date;
+    }
+
+    const repairTwoDigitYear = (twoDigit: number): Date | null => {
+      const repairedYear = 2020 + (twoDigit % 100);
+      if (repairedYear >= yearBounds.minYear && repairedYear <= yearBounds.maxYear) {
+        return new Date(repairedYear, date.getMonth(), date.getDate(), 0, 0, 0, 0);
+      }
+
+      return null;
+    };
+
+    // Truncado típico: 0206 → 206 (año 206)
+    if (year >= 200 && year <= 299) {
+      const repaired = repairTwoDigitYear(year);
+      if (repaired) {
+        return repaired;
+      }
+    }
+
+    // Otro truncado: 0006 (año 6)
+    if (year >= 0 && year <= 99) {
+      const repaired = repairTwoDigitYear(year);
+      if (repaired) {
+        return repaired;
+      }
+    }
+
+    return null;
+  }
+
+  /** Libro de existencias: compra por fecha de liquidación (settledAt), con reparación de año. */
+  private getInventoryBookSettlementPurchaseDate(
+    settlement: Settlement,
+    yearBounds: { minYear: number; maxYear: number },
+  ): Date | null {
+    const parsed = this.parseDateInput(settlement.settledAt);
+    if (!parsed) {
+      return null;
+    }
+
+    return this.repairInventoryBookDateYear(parsed, yearBounds);
+  }
+
   private getPurchaseEventDate(
     settlement: Settlement,
     settlementPaymentDate: Date | string | null,
@@ -308,6 +399,68 @@ export class AnalyticsService {
     }
 
     return null;
+  }
+
+  private getSettlementCalculationSummary(
+    settlement: Settlement,
+  ): Record<string, unknown> {
+    if (
+      !settlement.calculationDetails ||
+      typeof settlement.calculationDetails !== 'object'
+    ) {
+      return {};
+    }
+
+    const summary = (settlement.calculationDetails as Record<string, unknown>)
+      .summary;
+
+    if (!summary || typeof summary !== 'object') {
+      return {};
+    }
+
+    return summary as Record<string, unknown>;
+  }
+
+  /** Neto paddy de la liquidación (sin IVA), alineado con liquidaciones/export. */
+  private getInventoryBookSettlementNetRiceAmount(
+    settlement: Settlement,
+    receptions: Reception[],
+  ): number {
+    const entityAmount = this.roundCurrency(this.toNumber(settlement.totalPrice));
+    if (entityAmount > 0) {
+      return entityAmount;
+    }
+
+    const summary = this.getSettlementCalculationSummary(settlement);
+    const summaryNet = this.roundCurrency(this.toNumber(summary.netRiceAmount));
+    if (summaryNet > 0) {
+      return summaryNet;
+    }
+
+    const calculationDetails = settlement.calculationDetails;
+    const backendCalculation =
+      calculationDetails &&
+      typeof calculationDetails === 'object' &&
+      calculationDetails.backendCalculation &&
+      typeof calculationDetails.backendCalculation === 'object'
+        ? (calculationDetails.backendCalculation as Record<string, unknown>)
+        : null;
+    const backendTotalPrice = this.roundCurrency(
+      this.toNumber(backendCalculation?.totalPrice),
+    );
+    if (backendTotalPrice > 0) {
+      return backendTotalPrice;
+    }
+
+    return this.roundCurrency(
+      receptions.reduce(
+        (sum, reception) =>
+          sum +
+          this.toNumber(reception.finalNetWeight ?? reception.netWeight) *
+            this.toNumber(reception.ricePrice),
+        0,
+      ),
+    );
   }
 
   private buildSeasonMonthKeys(season: Season): string[] {
@@ -540,36 +693,86 @@ export class AnalyticsService {
     };
   }
 
+  private async resolveDashboardSeasonId(
+    seasonId?: number,
+  ): Promise<Season | null> {
+    if (seasonId) {
+      return this.seasonsRepository.findOne({
+        where: { id: seasonId, deletedAt: IsNull() },
+      });
+    }
+
+    return (
+      (await this.seasonsRepository.findOne({
+        where: { isActive: true, deletedAt: IsNull() },
+        order: { year: 'DESC', id: 'DESC' },
+      })) ??
+      (await this.seasonsRepository.findOne({
+        where: { deletedAt: IsNull() },
+        order: { year: 'DESC', id: 'DESC' },
+      }))
+    );
+  }
+
   // ===== REPORTES GENERALES =====
   async getDashboardStats(seasonId?: number) {
-    const where = { deletedAt: IsNull() };
-    if (seasonId) {
-      where['seasonId'] = seasonId;
+    const season = await this.resolveDashboardSeasonId(seasonId);
+    const receptionWhere: Record<string, unknown> = { deletedAt: IsNull() };
+
+    if (season) {
+      receptionWhere.seasonId = season.id;
     }
 
     const [totalReceptions, analyzedReceptions, settledReceptions] =
       await Promise.all([
-        this.receptionsRepository.count({ where }),
+        this.receptionsRepository.count({ where: receptionWhere }),
         this.receptionsRepository.count({
-          where: { ...where, status: ReceptionStatusEnum.ANALYZED },
+          where: {
+            ...receptionWhere,
+            status: ReceptionStatusEnum.ANALYZED,
+          },
         }),
         this.receptionsRepository.count({
-          where: { ...where, status: ReceptionStatusEnum.SETTLED },
+          where: {
+            ...receptionWhere,
+            status: ReceptionStatusEnum.SETTLED,
+          },
         }),
       ]);
 
-    const totalRice = await this.receptionsRepository
-      .createQueryBuilder('r')
-      .select('SUM(r.finalNetWeight)', 'total')
-      .where('r.deletedAt IS NULL')
-      .getRawOne();
+    let inventoryBook: Awaited<
+      ReturnType<AnalyticsService['getInventoryBookSeasonSummary']>
+    > | null = null;
+
+    if (season) {
+      inventoryBook = await this.getInventoryBookSeasonSummary(season.id);
+    }
+
+    const inventoryTotals = inventoryBook?.totals ?? null;
 
     return {
+      season: season
+        ? {
+            id: season.id,
+            name: season.name,
+            year: season.year,
+            isActive: season.isActive,
+          }
+        : null,
       totalReceptions,
       analyzedReceptions,
       settledReceptions,
       pendingReceptions: totalReceptions - analyzedReceptions,
-      totalRiceKg: this.toNumber(totalRice?.total),
+      totalRiceKg: inventoryTotals?.receivedKg ?? 0,
+      inventoryBook: inventoryTotals
+        ? {
+            receivedKg: inventoryTotals.receivedKg,
+            purchasedKg: inventoryTotals.purchasedKg,
+            depositoKg: inventoryTotals.closingBalance.deposito,
+            propioKg: inventoryTotals.closingBalance.propio,
+            totalKg: inventoryTotals.closingBalance.total,
+          }
+        : null,
     };
   }
 
@@ -3020,6 +3223,78 @@ export class AnalyticsService {
     return entries;
   }
 
+  private buildInventoryBookSettlementPurchaseEntries(
+    dataset: CompletedSettlementDataset,
+  ): SettlementPurchaseEntry[] {
+    const yearBounds = this.getInventoryBookYearBounds(dataset.season);
+    const receptionsBySettlement = new Map<number, Reception[]>();
+
+    for (const reception of dataset.receptions) {
+      if (!reception.settlementId) {
+        continue;
+      }
+
+      const existingReceptions = receptionsBySettlement.get(reception.settlementId) ?? [];
+      existingReceptions.push(reception);
+      receptionsBySettlement.set(reception.settlementId, existingReceptions);
+    }
+
+    const entries: SettlementPurchaseEntry[] = [];
+
+    for (const [settlementId, receptions] of receptionsBySettlement.entries()) {
+      const settlement = dataset.settlementsMap.get(settlementId);
+      if (!settlement) {
+        continue;
+      }
+
+      const purchaseDate = this.getInventoryBookSettlementPurchaseDate(
+        settlement,
+        yearBounds,
+      );
+      if (
+        !purchaseDate ||
+        !this.toInventoryBookMonthKeyFromDate(purchaseDate, yearBounds)
+      ) {
+        continue;
+      }
+
+      const purchasedKg = this.round2(
+        receptions.reduce(
+          (sum, reception) =>
+            sum + this.toNumber(reception.finalNetWeight ?? reception.netWeight),
+          0,
+        ),
+      );
+
+      if (purchasedKg <= 0) {
+        continue;
+      }
+
+      const settlementNetAmount = this.getInventoryBookSettlementNetRiceAmount(
+        settlement,
+        receptions,
+      );
+
+      entries.push({
+        settlementId,
+        settlement,
+        purchaseDate,
+        purchasedKg,
+        totalAmount: settlementNetAmount,
+        purchaseInvoice: this.getSettlementPurchaseInvoiceNumber(settlement),
+      });
+    }
+
+    return entries;
+  }
+
+  private isInventoryBookDateInBounds(
+    value: Date | null | undefined,
+    yearBounds: { minYear: number; maxYear: number },
+  ): boolean {
+    return Boolean(this.toInventoryBookMonthKeyFromDate(value, yearBounds));
+  }
+
   // ===== VOLUMEN Y PRECIO (COMPRA) =====
   async getVolumePriceReport(seasonId: number, riceTypeId?: number) {
     const dataset = await this.getCompletedSettlementDataset(seasonId, riceTypeId);
@@ -3597,8 +3872,20 @@ export class AnalyticsService {
   // ===== LIBRO DE EXISTENCIAS (DEPOSITO / PROPIO) =====
   async getInventoryBookMonthlyReport(seasonId: number, month: string) {
     const season = await this.getSeasonOrFail(seasonId);
+    const yearBounds = this.getInventoryBookYearBounds(season);
     const { start, endExclusive } = this.parseMonthKey(month);
     const monthKey = this.formatMonthKey(start);
+
+    const monthYear = Number(monthKey.slice(0, 4));
+    if (
+      !Number.isFinite(monthYear) ||
+      monthYear < yearBounds.minYear ||
+      monthYear > yearBounds.maxYear
+    ) {
+      throw new BadRequestException(
+        `El mes ${monthKey} está fuera del rango válido de la temporada (${yearBounds.minYear}-${yearBounds.maxYear})`,
+      );
+    }
 
     const allReceptions = await this.receptionsRepository.find({
       where: { seasonId, deletedAt: IsNull() },
@@ -3607,16 +3894,21 @@ export class AnalyticsService {
     });
 
     const completedDataset = await this.getCompletedSettlementDataset(seasonId);
-    const settlementPurchases = this.buildSettlementPurchaseEntries(completedDataset);
+    const settlementPurchases =
+      this.buildInventoryBookSettlementPurchaseEntries(completedDataset);
 
     const getReceptionDate = (reception: Reception): Date | null =>
-      this.parseDateInput(reception.receptionDate) ?? this.parseDateInput(reception.createdAt);
+      this.getInventoryBookReceptionDate(reception);
 
     const previousReceivedKg = allReceptions.reduce((sum, reception) => {
       const receptionDate = getReceptionDate(reception);
-      // Usar finalNetWeight (Paddy Neto) en lugar de netWeight
       const paddyNetoKg = this.toNumber(reception.finalNetWeight ?? reception.netWeight);
-      if (receptionDate && receptionDate < start && paddyNetoKg > 0) {
+      if (
+        receptionDate &&
+        this.isInventoryBookDateInBounds(receptionDate, yearBounds) &&
+        receptionDate < start &&
+        paddyNetoKg > 0
+      ) {
         return sum + paddyNetoKg;
       }
 
@@ -3633,9 +3925,14 @@ export class AnalyticsService {
 
     const monthReceivedKg = allReceptions.reduce((sum, reception) => {
       const receptionDate = getReceptionDate(reception);
-      // Usar finalNetWeight (Paddy Neto) en lugar de netWeight
       const paddyNetoKg = this.toNumber(reception.finalNetWeight ?? reception.netWeight);
-      if (receptionDate && receptionDate >= start && receptionDate < endExclusive && paddyNetoKg > 0) {
+      if (
+        receptionDate &&
+        this.isInventoryBookDateInBounds(receptionDate, yearBounds) &&
+        receptionDate >= start &&
+        receptionDate < endExclusive &&
+        paddyNetoKg > 0
+      ) {
         return sum + paddyNetoKg;
       }
 
@@ -3665,10 +3962,13 @@ export class AnalyticsService {
     const receptionMovements = allReceptions
       .filter((reception) => {
         const receptionDate = getReceptionDate(reception);
-        // Usar finalNetWeight (Paddy Neto) en lugar de netWeight
         const paddyNetoKg = this.toNumber(reception.finalNetWeight ?? reception.netWeight);
         return Boolean(
-          receptionDate && receptionDate >= start && receptionDate < endExclusive && paddyNetoKg > 0,
+          receptionDate &&
+            this.isInventoryBookDateInBounds(receptionDate, yearBounds) &&
+            receptionDate >= start &&
+            receptionDate < endExclusive &&
+            paddyNetoKg > 0,
         );
       })
       .map((reception) => {
@@ -3704,23 +4004,33 @@ export class AnalyticsService {
         (entry) =>
           entry.purchaseDate >= start && entry.purchaseDate < endExclusive,
       )
-      .map((entry) => ({
-        date: entry.purchaseDate,
-        movementType: 'PURCHASE',
-        receptionId: null,
-        receptionBookNumber: null,
-        rut: entry.settlement.producer?.rut ?? null,
-        producerName: entry.settlement.producer?.name ?? null,
-        dispatchGuide: null,
-        receivedKg: null,
-        purchaseInvoice: entry.purchaseInvoice,
-        purchasedKg: entry.purchasedKg,
-        pricePerKg: null,
-        totalAmount: entry.totalAmount,
-        grossKg: null,
-        depositoDelta: -entry.purchasedKg,
-        propioDelta: entry.purchasedKg,
-      }));
+      .map((entry) => {
+        const purchasedKg = this.toNumber(entry.purchasedKg);
+        const totalAmount = this.roundCurrency(this.toNumber(entry.totalAmount));
+        const pricePerKg =
+          purchasedKg > 0 && totalAmount > 0
+            ? this.round2(totalAmount / purchasedKg)
+            : null;
+
+        return {
+          date: entry.purchaseDate,
+          movementType: 'PURCHASE',
+          settlementId: entry.settlementId,
+          receptionId: null,
+          receptionBookNumber: null,
+          rut: entry.settlement.producer?.rut ?? null,
+          producerName: entry.settlement.producer?.name ?? null,
+          dispatchGuide: null,
+          receivedKg: null,
+          purchaseInvoice: entry.purchaseInvoice,
+          purchasedKg: entry.purchasedKg,
+          pricePerKg,
+          totalAmount,
+          grossKg: null,
+          depositoDelta: -entry.purchasedKg,
+          propioDelta: entry.purchasedKg,
+        };
+      });
 
     const movements = [...receptionMovements, ...purchaseMovements].sort((a, b) => {
       const aTime = new Date(a.date).getTime();
@@ -3775,25 +4085,42 @@ export class AnalyticsService {
 
   async getInventoryBookSeasonSummary(seasonId: number) {
     const season = await this.getSeasonOrFail(seasonId);
+    const yearBounds = this.getInventoryBookYearBounds(season);
 
     const monthKeys = this.buildSeasonMonthKeys(season);
 
     const allReceptions = await this.receptionsRepository.find({
       where: { seasonId, deletedAt: IsNull() },
-      order: { createdAt: 'ASC' },
-      take: 1000,
+      order: { receptionDate: 'ASC', createdAt: 'ASC' },
     });
 
     const completedDataset = await this.getCompletedSettlementDataset(seasonId);
-    const settlementPurchases = this.buildSettlementPurchaseEntries(completedDataset);
+    const settlementPurchases =
+      this.buildInventoryBookSettlementPurchaseEntries(completedDataset);
 
     const getReceptionDate = (reception: Reception): Date | null =>
-      this.parseDateInput(reception.receptionDate) ?? this.parseDateInput(reception.createdAt);
+      this.getInventoryBookReceptionDate(reception);
+
+    const totalPurchasedKg = this.round2(
+      settlementPurchases.reduce(
+        (sum, entry) => sum + this.toNumber(entry.purchasedKg),
+        0,
+      ),
+    );
+
+    const totalReceivedKg = this.round2(
+      allReceptions.reduce((sum, reception) => {
+        const paddyNetoKg = this.toNumber(reception.finalNetWeight ?? reception.netWeight);
+        return paddyNetoKg > 0 ? sum + paddyNetoKg : sum;
+      }, 0),
+    );
 
     const receivedByMonth = new Map<string, number>();
     for (const reception of allReceptions) {
-      const monthKey = this.toMonthKeyFromDate(getReceptionDate(reception));
-      // Usar finalNetWeight (Paddy Neto) en lugar de netWeight
+      const monthKey = this.toInventoryBookMonthKeyFromDate(
+        getReceptionDate(reception),
+        yearBounds,
+      );
       const paddyNetoKg = this.toNumber(reception.finalNetWeight ?? reception.netWeight);
       if (!monthKey || paddyNetoKg <= 0) {
         continue;
@@ -3807,7 +4134,7 @@ export class AnalyticsService {
 
     const purchasedByMonth = new Map<string, number>();
     for (const entry of settlementPurchases) {
-      const monthKey = this.toMonthKeyFromDate(entry.purchaseDate);
+      const monthKey = this.toInventoryBookMonthKeyFromDate(entry.purchaseDate, yearBounds);
 
       if (!monthKey) {
         continue;
@@ -3861,18 +4188,14 @@ export class AnalyticsService {
       },
       monthly,
       totals: {
-        receivedKg: this.round2(
-          monthly.reduce((sum, row) => sum + this.toNumber(row.receivedKg), 0),
-        ),
-        purchasedKg: this.round2(
-          monthly.reduce((sum, row) => sum + this.toNumber(row.purchasedKg), 0),
-        ),
+        receivedKg: totalReceivedKg,
+        purchasedKg: totalPurchasedKg,
         closingBalance: monthly.length
           ? monthly[monthly.length - 1].closingBalance
           : {
-              total: 0,
-              propio: 0,
-              deposito: 0,
+              total: totalReceivedKg,
+              propio: totalPurchasedKg,
+              deposito: this.round2(totalReceivedKg - totalPurchasedKg),
             },
       },
     };
@@ -3899,8 +4222,8 @@ export class AnalyticsService {
       { header: 'Kilos (Recepción)', key: 'receivedKg' },
       { header: 'Factura Compra', key: 'purchaseInvoice' },
       { header: 'Kilos (Compra)', key: 'purchasedKg' },
-      { header: 'PRECIO', key: 'pricePerKg' },
-      { header: 'TOTAL', key: 'totalAmount' },
+      { header: 'PRECIO (neto/kg)', key: 'pricePerKg' },
+      { header: 'TOTAL (neto)', key: 'totalAmount' },
       { header: 'Saldo Depósito (kg)', key: 'depositoBalanceAfter' },
       { header: 'Saldo Propio (kg)', key: 'propioBalanceAfter' },
     ];
@@ -3961,43 +4284,59 @@ export class AnalyticsService {
 
     // ===== HOJA 2: RESUMEN =====
     const summarySheet = workbook.addWorksheet('Resumen');
-
-    summarySheet.columns = [
-      { header: 'Concepto', key: 'concept', width: 30 },
-      { header: 'Valor', key: 'value', width: 15 },
-    ];
-
     const summary = report.summary;
-    const summaryData = [
-      { concept: 'Periodo', value: report.month },
-      { concept: 'Temporada', value: report.season.name },
-      { concept: '', value: '' },
-      { concept: 'SALDOS ANTERIORES', value: '' },
-      { concept: '  Saldo Anterior Depósito (kg)', value: this.round2(summary.previousBalance.deposito) },
-      { concept: '  Saldo Anterior Propio (kg)', value: this.round2(summary.previousBalance.propio) },
-      { concept: '  Total Anterior (kg)', value: this.round2(summary.previousBalance.total) },
-      { concept: '', value: '' },
-      { concept: 'MOVIMIENTOS DEL MES', value: '' },
-      { concept: '  Kilos Recibidos', value: this.round2(summary.receivedKg) },
-      { concept: '  Kilos Comprados', value: this.round2(summary.purchasedKg) },
-      { concept: '', value: '' },
-      { concept: 'SALDOS DE CIERRE', value: '' },
-      { concept: '  Saldo Cierre Depósito (kg)', value: this.round2(summary.closingBalance.deposito) },
-      { concept: '  Saldo Cierre Propio (kg)', value: this.round2(summary.closingBalance.propio) },
-      { concept: '  Total Cierre (kg)', value: this.round2(summary.closingBalance.total) },
+
+    summarySheet.mergeCells('A1:D1');
+    summarySheet.getCell('A1').value = `Resumen del mes — ${report.month} — ${report.season.name}`;
+    summarySheet.getCell('A1').font = { bold: true };
+
+    const summaryHeaderRow = summarySheet.addRow(['', 'TOTAL', 'PROPIO', 'DEPOSITO']);
+    summaryHeaderRow.font = { bold: true };
+    summaryHeaderRow.alignment = { horizontal: 'center' };
+
+    const summaryGridRows = [
+      [
+        'SALDO ANTERIOR',
+        this.round2(summary.previousBalance.total),
+        this.round2(summary.previousBalance.propio),
+        this.round2(summary.previousBalance.deposito),
+      ],
+      [
+        'KILOS RECIBIDOS',
+        this.round2(summary.receivedKg),
+        0,
+        this.round2(summary.receivedKg),
+      ],
+      [
+        'COMPRAS',
+        '',
+        this.round2(summary.purchasedKg),
+        this.round2(summary.purchasedKg),
+      ],
+      [
+        'EXISTENCIAS MES',
+        this.round2(summary.closingBalance.total),
+        this.round2(summary.closingBalance.propio),
+        this.round2(summary.closingBalance.deposito),
+      ],
     ];
 
-    summaryData.forEach((item) => {
-      const row = summarySheet.addRow(item);
-      if (item.concept.match(/^(SALDOS|MOVIMIENTOS|Periodo|Temporada)/)) {
+    for (const gridRow of summaryGridRows) {
+      const row = summarySheet.addRow(gridRow);
+      row.getCell(1).font = { bold: true };
+      if (gridRow[0] === 'EXISTENCIAS MES') {
         row.font = { bold: true };
       }
-      if (item.value === '') {
-        row.getCell('concept').fill = { type: 'pattern', pattern: 'lightGray', fgColor: { argb: 'FFF2CCCC' } };
-      }
-    });
+    }
 
-    summarySheet.getColumn('value').numFmt = '#,##0';
+    summarySheet.getColumn(1).width = 22;
+    summarySheet.getColumn(2).width = 14;
+    summarySheet.getColumn(3).width = 14;
+    summarySheet.getColumn(4).width = 14;
+
+    ['B', 'C', 'D'].forEach((columnKey) => {
+      summarySheet.getColumn(columnKey).numFmt = '#,##0';
+    });
 
     const rawBuffer = await workbook.xlsx.writeBuffer();
     const fileBuffer = Buffer.isBuffer(rawBuffer)

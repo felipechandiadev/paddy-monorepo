@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { formatDateValue } from '@/lib/date-formatter';
 import { useCan } from '@/shared/hooks/useCan';
 import DataGrid, { DataGridColumn, DataGridProps } from '@/shared/components/ui/DataGrid';
@@ -171,6 +172,7 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
   onSettlementDelete,
   ...props
 }) => {
+  const searchParams = useSearchParams();
   const { can } = useCan();
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -195,6 +197,15 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
       new Intl.NumberFormat('es-CL', {
         style: 'currency',
         currency: 'CLP',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }),
+    []
+  );
+
+  const kgFormatter = useMemo(
+    () =>
+      new Intl.NumberFormat('es-CL', {
         minimumFractionDigits: 0,
         maximumFractionDigits: 0,
       }),
@@ -287,6 +298,77 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
     }
   };
 
+  const resolveDownloadFileName = React.useCallback(
+    (contentDisposition: string | null): string => {
+      if (!contentDisposition) {
+        return 'liquidaciones.xlsx';
+      }
+
+      const utf8FileNameMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      if (utf8FileNameMatch?.[1]) {
+        try {
+          return decodeURIComponent(utf8FileNameMatch[1]);
+        } catch {
+          return utf8FileNameMatch[1];
+        }
+      }
+
+      const plainFileNameMatch = contentDisposition.match(/filename=\"?([^\";]+)\"?/i);
+      if (plainFileNameMatch?.[1]) {
+        return plainFileNameMatch[1];
+      }
+
+      return 'liquidaciones.xlsx';
+    },
+    [],
+  );
+
+  const handleExportExcel = React.useCallback(async () => {
+    try {
+      const exportParams = new URLSearchParams();
+      const allowedParams = ['producerId', 'status', 'search', 'sort', 'sortField', 'filters'];
+
+      allowedParams.forEach((paramName) => {
+        const value = searchParams.get(paramName);
+        if (value && value.trim().length > 0) {
+          exportParams.set(paramName, value);
+        }
+      });
+
+      const exportUrl = `/api/settlements/export${exportParams.toString() ? `?${exportParams.toString()}` : ''}`;
+      const response = await fetch(exportUrl, { method: 'GET' });
+
+      if (!response.ok) {
+        let message = 'No fue posible exportar las liquidaciones a Excel.';
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const payload = await response.json().catch(() => null);
+          if (payload?.error) {
+            message = payload.error;
+          }
+        }
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const fileName = resolveDownloadFileName(response.headers.get('content-disposition'));
+
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (error) {
+      // Reusar el Alert existente del datagrid (se muestra vía props si el padre lo maneja),
+      // acá dejamos console para debug.
+      console.error(error);
+      throw error;
+    }
+  }, [resolveDownloadFileName, searchParams]);
+
   const columns: DataGridColumn[] = [
     {
       field: 'id',
@@ -340,6 +422,14 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
           {currencyFormatter.format(Number(value || 0))}
         </span>
       ),
+    },
+    {
+      field: 'totalPaddyNetoKg',
+      headerName: 'Paddy neto (kg)',
+      minWidth: 150,
+      sortable: true,
+      valueGetter: (params) => toSafeNumber((params.row as Settlement)?.totalPaddyNetoKg),
+      renderCell: ({ value }) => kgFormatter.format(Number(value || 0)),
     },
     {
       field: 'totalAdvances',
@@ -501,9 +591,18 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
       },
     },
     {
+      field: 'settledAt',
+      headerName: 'Fecha liquidación',
+      minWidth: 130,
+      sortable: true,
+      valueGetter: (params) => (params.row as Settlement).settledAt ?? null,
+      renderCell: ({ value }) =>
+        value ? formatDateValue(value) : '—',
+    },
+    {
       field: 'createdAt',
-      headerName: 'Fecha',
-      minWidth: 110,
+      headerName: 'Fecha de creación',
+      minWidth: 130,
       sortable: true,
       renderCell: ({ value }) =>
         formatDateValue(value),
@@ -581,6 +680,7 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
         showSortButton={true}
         showBorder={false}
         pinActionsColumn={true}
+        onExportExcel={handleExportExcel}
         onAddClick={() => setIsNewDialogOpen(true)}
         addDisabled={!can('settlements.create')}
         {...props}
@@ -593,6 +693,7 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
         onSuccess={(settlement) => {
           onSettlementCreate?.(settlement);
           setIsNewDialogOpen(false);
+          void handlePrintSettlement(settlement);
         }}
       />
 
@@ -608,6 +709,7 @@ const SettlementsDataGrid: React.FC<SettlementsDataGridProps> = ({
           onSettlementUpdate?.(settlement);
           setIsEditDialogOpen(false);
           setSelectedSettlementForEdit(null);
+          void handlePrintSettlement(settlement);
         }}
       />
 

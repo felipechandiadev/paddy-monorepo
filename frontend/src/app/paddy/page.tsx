@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { fetchReceptions } from '@/features/receptions/actions/fetch.action';
 import { fetchProducers } from '@/features/producers/actions/producers.action';
 import {
+  fetchAdvanceSeasonOptions,
   fetchAdvances,
   fetchSettlements,
   fetchTransactions,
 } from '@/features/finances/actions/finances.action';
 import { Transaction } from '@/features/finances/types/finances.types';
+import { fetchDashboardStats } from '@/features/reports/actions/reports.action';
+import { resolveDashboardSeasonId } from '@/features/reports/utils/resolveDashboardSeasonId';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,38 +85,49 @@ function getToneClasses(tone: MetricCard['tone']): string {
 }
 
 export default async function PaddyPage() {
-  const [producersResult, advancesResult, settlementsResult, transactionsResult] =
-    await Promise.all([
-      fetchProducers({ page: 1, limit: 10 }),
-      fetchAdvances(),
-      fetchSettlements(),
-      fetchTransactions(),
-    ]);
+  const seasonsResult = await fetchAdvanceSeasonOptions();
+  const dashboardSeasonId = resolveDashboardSeasonId(seasonsResult.data ?? []);
 
-  const [analyzedReceptionsResult, settledReceptionsResult, cancelledReceptionsResult] =
-    await Promise.all([
-      fetchReceptions({ status: 'analyzed', includeDeleted: false, page: 1, limit: 1 }),
-      fetchReceptions({ status: 'settled', includeDeleted: false, page: 1, limit: 1 }),
-      fetchReceptions({ status: 'cancelled', includeDeleted: false, page: 1, limit: 1 }),
-    ]);
-
-  // Fetch actual reception data to calculate kg totals
-  const [analyzedKgResult, settledKgResult] = await Promise.all([
-    fetchReceptions({ status: 'analyzed', includeDeleted: false, page: 1, limit: 1000 }),
-    fetchReceptions({ status: 'settled', includeDeleted: false, page: 1, limit: 1000 }),
+  const [
+    producersResult,
+    advancesResult,
+    settlementsResult,
+    transactionsResult,
+    dashboardStatsResult,
+    analyzedReceptionsResult,
+    settledReceptionsResult,
+    cancelledReceptionsResult,
+  ] = await Promise.all([
+    fetchProducers({ page: 1, limit: 10 }),
+    fetchAdvances(),
+    fetchSettlements(),
+    fetchTransactions(),
+    fetchDashboardStats(
+      dashboardSeasonId ? { seasonId: dashboardSeasonId } : {},
+    ),
+    fetchReceptions({ status: 'analyzed', includeDeleted: false, page: 1, limit: 1 }),
+    fetchReceptions({ status: 'settled', includeDeleted: false, page: 1, limit: 1 }),
+    fetchReceptions({ status: 'cancelled', includeDeleted: false, page: 1, limit: 1 }),
   ]);
+
+  const dashboardStats = dashboardStatsResult.success ? dashboardStatsResult.data : null;
+  const inventoryBook = dashboardStats?.inventoryBook ?? null;
 
   const producersCount = producersResult.total;
 
-  const analyzedReceptions = analyzedReceptionsResult.total;
-  const settledReceptions = settledReceptionsResult.total;
+  const analyzedReceptions =
+    dashboardStats?.analyzedReceptions ?? analyzedReceptionsResult.total;
+  const settledReceptions =
+    dashboardStats?.settledReceptions ?? settledReceptionsResult.total;
   const cancelledReceptions = cancelledReceptionsResult.total;
-  const totalReceptions = analyzedReceptions + settledReceptions + cancelledReceptions;
+  const totalReceptions =
+    dashboardStats?.totalReceptions ??
+    analyzedReceptions + settledReceptions + cancelledReceptions;
 
-  // Calculate kg totals by status
-  const analyzedKgTotal = sumBy(analyzedKgResult.data, (r) => r.paddyNeto || r.netWeight || 0);
-  const settledKgTotal = sumBy(settledKgResult.data, (r) => r.paddyNeto || r.netWeight || 0);
-  const totalKgBoth = analyzedKgTotal + settledKgTotal;
+  const depositoKg = inventoryBook?.depositoKg ?? 0;
+  const liquidadoKg = inventoryBook?.propioKg ?? 0;
+  const totalTemporadaKg = inventoryBook?.totalKg ?? 0;
+  const inventorySeasonLabel = dashboardStats?.season?.name ?? 'temporada';
 
   const advances = advancesResult.data;
   const paidAdvances = advances.filter((advance) => advance.status === 'paid');
@@ -136,7 +150,7 @@ export default async function PaddyPage() {
   const pendingDraftAmount = sumBy(draftSettlements, (settlement) => settlement.amountDue);
 
   const operationCoverage =
-    totalReceptions > 0 ? settledReceptions / totalReceptions : 0;
+    totalTemporadaKg > 0 ? liquidadoKg / totalTemporadaKg : 0;
   const settlementCompletionRate =
     settlements.length > 0 ? completedSettlements.length / settlements.length : 0;
   const averageCompletedSettlement =
@@ -234,7 +248,8 @@ export default async function PaddyPage() {
           <div className="mt-5 grid grid-cols-1 gap-3 text-sm text-slate-100 md:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Estado operacional</p>
-              <p className="mt-1 text-lg font-semibold">{formatPercent(operationCoverage)} liquidado</p>
+              <p className="mt-1 text-lg font-semibold">{formatPercent(operationCoverage)} comprado</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Libro de existencias · {inventorySeasonLabel}</p>
             </div>
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Recepciones por liquidar</p>
@@ -246,15 +261,18 @@ export default async function PaddyPage() {
             </div>
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Recepcionados (no liquidados)</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(analyzedKgTotal)} kg</p>
+              <p className="mt-1 text-lg font-semibold">{formatNumber(depositoKg)} kg</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Saldo depósito · paddy neto recibido</p>
             </div>
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Liquidados</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(settledKgTotal)} kg</p>
+              <p className="mt-1 text-lg font-semibold">{formatNumber(liquidadoKg)} kg</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Saldo propio · liquidaciones completadas</p>
             </div>
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Total temporada</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(totalKgBoth)} kg</p>
+              <p className="mt-1 text-lg font-semibold">{formatNumber(totalTemporadaKg)} kg</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Total recibido · {inventorySeasonLabel}</p>
             </div>
           </div>
         </div>

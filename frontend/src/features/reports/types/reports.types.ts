@@ -316,6 +316,8 @@ export interface InventoryBookBalance {
 export interface InventoryBookMovementItem {
   date: string;
   movementType: 'RECEPTION' | 'PURCHASE';
+  /** Liquidación asociada (solo movimientos de compra) */
+  settlementId?: number | null;
   receptionId: number | null;
   receptionBookNumber: string | null;
   rut: string | null;
@@ -380,6 +382,33 @@ export interface InventoryBookFilters {
 
 export interface InventoryBookSeasonFilters {
   seasonId: number;
+}
+
+export interface DashboardInventoryBookStats {
+  receivedKg: number;
+  purchasedKg: number;
+  depositoKg: number;
+  propioKg: number;
+  totalKg: number;
+}
+
+export interface DashboardStatsResponse {
+  season: {
+    id: number;
+    name: string;
+    year: number;
+    isActive: boolean;
+  } | null;
+  totalReceptions: number;
+  analyzedReceptions: number;
+  settledReceptions: number;
+  pendingReceptions: number;
+  totalRiceKg: number;
+  inventoryBook: DashboardInventoryBookStats | null;
+}
+
+export interface DashboardStatsFilters {
+  seasonId?: number;
 }
 
 export interface ReportActionResult<T> {

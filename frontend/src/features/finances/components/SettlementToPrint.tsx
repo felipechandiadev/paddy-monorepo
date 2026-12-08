@@ -392,8 +392,19 @@ export default function SettlementToPrint({ settlement }: SettlementToPrintProps
         <div>
           <p className={styles.companyKicker}>Sociedad Comercial e Industrial</p>
           <h1 className={styles.companyName}>Aparicio y Garcia Ltda.</h1>
-          <p className={styles.companyAddress}>Panamericana Sur km 345</p>
-          <p className={styles.companyAddress}>Parral, Chile</p>
+          <p className={styles.companyAddress}>Panamericana Sur km 345. Parral, Chile.</p>
+          <p className={styles.companyAddress}>
+            <span className={styles.inlineLabel}>Razón Social:</span>{' '}
+            <span className={styles.inlineValue}>SOC COM E IND APARICIO Y GARCIA LTDA</span>
+          </p>
+          <p className={styles.companyAddress}>
+            <span className={styles.inlineLabel}>RUT:</span>{' '}
+            <span className={styles.inlineValue}>78.047.870-5</span>
+          </p>
+          <p className={styles.companyAddress}>
+            <span className={styles.inlineLabel}>Giro:</span>{' '}
+            <span className={styles.inlineValue}>INDUSTRIA</span>
+          </p>
         </div>
         <div className={styles.documentMeta}>
           <h2 className={styles.documentTitle}>{getDocumentTitle(settlement.status)}</h2>
@@ -430,7 +441,7 @@ export default function SettlementToPrint({ settlement }: SettlementToPrintProps
               <th className={styles.rightAlign}>Folio</th>
               <th className={styles.guiaColumn}>Guia</th>
               <th className={styles.riceTypeColumn}>Arroz</th>
-              <th className={`${styles.rightAlign} ${styles.paddyKgColumn}`}>Paddy kg</th>
+              <th className={`${styles.rightAlign} ${styles.paddyKgColumn}`}>Paddy neto (kg)</th>
               <th className={styles.rightAlign}>Precio</th>
               <th className={styles.rightAlign}>Sub-neto Paddy</th>
               <th className={styles.rightAlign}>IVA Paddy</th>

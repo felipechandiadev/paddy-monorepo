@@ -658,6 +658,15 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
     []
   );
 
+  const kgFormatter = useMemo(
+    () =>
+      new Intl.NumberFormat('es-CL', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }),
+    []
+  );
+
   const selectedReceptions = useMemo(
     () =>
       receptionCandidates.filter((reception) =>
@@ -671,6 +680,9 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
       advanceCandidates.filter((advance) => selectedAdvanceIds.includes(advance.id)),
     [advanceCandidates, selectedAdvanceIds]
   );
+
+  const getReceptionPaddyNetoKg = (reception: SettlementReceptionCandidate): number =>
+    reception.finalNetWeight ?? reception.netWeight ?? 0;
 
   const getDryingValue = (reception: SettlementReceptionCandidate): number => {
     const dryPercent = reception.dryPercent ?? 0;
@@ -693,7 +705,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
   );
 
   const totalNetWeight = receptionCandidates.reduce(
-    (total, reception) => total + reception.netWeight,
+    (total, reception) => total + getReceptionPaddyNetoKg(reception),
     0
   );
   const totalEstimatedAmount = receptionCandidates.reduce(
@@ -1053,7 +1065,9 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
               ? {
                   ...reception,
                   ricePrice: result.data!.ricePrice,
-                  estimatedAmount: Math.round(reception.netWeight * result.data!.ricePrice),
+                  estimatedAmount: Math.round(
+                    (reception.finalNetWeight ?? reception.netWeight) * result.data!.ricePrice,
+                  ),
                 }
               : reception,
           ),
@@ -1082,7 +1096,9 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
             return {
               ...reception,
               ricePrice: result.data!.ricePrice,
-              estimatedAmount: Math.round(reception.netWeight * result.data!.ricePrice),
+              estimatedAmount: Math.round(
+                (reception.finalNetWeight ?? reception.netWeight) * result.data!.ricePrice,
+              ),
             };
           }),
         );
@@ -2229,7 +2245,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                         Patente
                       </th>
                       <th className="border-b border-gray-200 px-1.5 py-1.5 text-right text-[9px] font-semibold text-neutral-900">
-                        Peso neto
+                        Paddy neto
                       </th>
                       <th className="border-b border-gray-200 px-1.5 py-1.5 text-right text-[9px] font-semibold text-neutral-900">
                         Secado
@@ -2284,7 +2300,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                             {reception.licensePlate || '-'}
                           </td>
                           <td className="border-b border-gray-100 px-1.5 py-1.5 text-right text-neutral-700">
-                            {reception.netWeight.toFixed(2)} kg
+                            {kgFormatter.format(getReceptionPaddyNetoKg(reception))} kg
                           </td>
                           <td className="border-b border-gray-100 px-1.5 py-1.5 text-neutral-700">
                             <div className="flex items-center justify-end gap-1">
@@ -2355,7 +2371,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                         Totales
                       </td>
                       <td className="border-t border-gray-300 px-1.5 py-1.5 text-right font-semibold text-neutral-900">
-                        {totalNetWeight.toFixed(2)} kg
+                        {kgFormatter.format(totalNetWeight)} kg
                       </td>
                       <td className="border-t border-gray-300 px-1.5 py-1.5 text-right text-neutral-500">
                         -

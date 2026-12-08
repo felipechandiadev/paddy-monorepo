@@ -474,11 +474,13 @@ export class OperationsService {
     receptions.forEach((reception) => {
       // Si finalNetWeight es null/undefined, usar netWeight (caso de recepciones sin análisis)
       const paddyNeto = reception.finalNetWeight ?? reception.netWeight ?? 0;
+      const operationalReceptionDate =
+        this.parseDateInput(reception.receptionDate) ?? this.parseDateInput(reception.createdAt);
       
       worksheet.addRow({
         id: Number(reception.id),
         guideNumber: reception.guideNumber || '',
-        createdAt: this.formatDateValue(reception.createdAt),
+        createdAt: this.formatDateValue(operationalReceptionDate),
         producerName: reception.producer?.name || '',
         producerRut: formatChileanRutDisplay(reception.producer?.rut || '') || '',
         licensePlate: reception.licensePlate || '',

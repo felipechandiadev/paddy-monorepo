@@ -10,6 +10,8 @@ import {
   DryingRevenueReportResponse,
   InventoryBookFilters,
   InventoryBookMonthlyReportResponse,
+  DashboardStatsFilters,
+  DashboardStatsResponse,
   InventoryBookSeasonFilters,
   InventoryBookSeasonSummaryResponse,
   FinancialProfitabilityFilters,
@@ -656,6 +658,78 @@ export async function fetchInventoryBookSeasonSummary(
         error instanceof Error
           ? error.message
           : 'Error inesperado al obtener el resumen del Libro de Existencias.',
+    };
+  }
+}
+
+export async function fetchDashboardStats(
+  filters: DashboardStatsFilters = {},
+): Promise<ReportActionResult<DashboardStatsResponse>> {
+  try {
+    const session = await getServerSession(authOptions);
+    const token = (session?.user as any)?.accessToken;
+
+    if (!token) {
+      return {
+        success: false,
+        data: null,
+        error: 'No hay sesión activa para consultar el panel.',
+      };
+    }
+
+    const headers = getAuthHeaders(token);
+    const query = new URLSearchParams();
+
+    if (filters.seasonId) {
+      query.set('seasonId', String(filters.seasonId));
+    }
+
+    const qs = query.toString();
+    const response = await fetch(
+      `${ANALYTICS_API_BASE_URL}/dashboard${qs ? `?${qs}` : ''}`,
+      {
+        headers,
+        cache: 'no-store',
+      },
+    );
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        return {
+          success: false,
+          data: null,
+          error: 'SESSION_EXPIRED',
+        };
+      }
+
+      const error = await parseErrorMessage(
+        response,
+        `No fue posible obtener estadísticas del panel (${response.status}).`,
+      );
+
+      return {
+        success: false,
+        data: null,
+        error,
+      };
+    }
+
+    const payload = await response.json();
+
+    return {
+      success: true,
+      data: normalizePayload<DashboardStatsResponse>(payload),
+    };
+  } catch (error) {
+    throwIfBackendUnavailable(error);
+
+    return {
+      success: false,
+      data: null,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Error inesperado al obtener estadísticas del panel.',
     };
   }
 }

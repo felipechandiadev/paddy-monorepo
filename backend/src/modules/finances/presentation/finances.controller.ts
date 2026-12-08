@@ -211,6 +211,7 @@ export class FinancesController {
   @Get('settlements')
   async getAllSettlements(
     @Query('producerId') producerId?: string,
+    @Query('seasonId') seasonId?: string,
     @Query('status') status?: SettlementStatusEnum,
     @Query('search') search?: string,
     @Query('sort') sort?: string,
@@ -222,6 +223,7 @@ export class FinancesController {
     this.logger.log('Fetching all settlements');
 
     const parsedProducerId = producerId ? Number(producerId) : undefined;
+    const parsedSeasonId = seasonId ? Number(seasonId) : undefined;
     const parsedPage = page ? Number(page) : undefined;
     const parsedLimit = limit ? Number(limit) : undefined;
 
@@ -234,7 +236,50 @@ export class FinancesController {
       filters,
       Number.isFinite(parsedPage) ? parsedPage : undefined,
       Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+      Number.isFinite(parsedSeasonId) ? parsedSeasonId : undefined,
     );
+  }
+
+  @Get('settlements/export/excel')
+  async exportSettlementsExcel(
+    @Res() response: Response,
+    @Query('producerId') producerId?: string,
+    @Query('seasonId') seasonId?: string,
+    @Query('status') status?: SettlementStatusEnum,
+    @Query('includeDeleted') includeDeleted?: string,
+    @Query('search') search?: string,
+    @Query('sort') sort?: string,
+    @Query('sortField') sortField?: string,
+    @Query('filters') filters?: string,
+  ): Promise<void> {
+    const parsedProducerId = producerId ? Number(producerId) : undefined;
+    const parsedSeasonId = seasonId ? Number(seasonId) : undefined;
+    const shouldIncludeDeleted =
+      includeDeleted === 'true' || includeDeleted === '1';
+
+    this.logger.log(
+      `Exporting settlements to excel${shouldIncludeDeleted ? ' (including deleted)' : ''}${producerId ? ` (producerId: ${producerId})` : ''}${seasonId ? ` (seasonId: ${seasonId})` : ''}${status ? ` (status: ${status})` : ''}${search ? ` (search: ${search})` : ''}${sort && sortField ? ` (sort: ${sortField} ${sort})` : ''}${filters ? ` (filters: ${filters})` : ''}`,
+    );
+
+    const { fileName, fileBuffer } =
+      await this.financesService.generateSettlementsExcel(
+        Number.isFinite(parsedProducerId) ? parsedProducerId : undefined,
+        status,
+        shouldIncludeDeleted,
+        search,
+        sort,
+        sortField,
+        filters,
+        Number.isFinite(parsedSeasonId) ? parsedSeasonId : undefined,
+      );
+
+    response.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    response.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    response.setHeader('Content-Length', fileBuffer.length.toString());
+    response.send(fileBuffer);
   }
 
   @Get('settlements/candidates')

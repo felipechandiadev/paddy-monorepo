@@ -392,6 +392,10 @@ function normalizeSettlement(raw: any): Settlement {
       source.issuedAt === null || source.issuedAt === undefined
         ? undefined
         : String(source.issuedAt),
+    settledAt:
+      source.settledAt === null || source.settledAt === undefined
+        ? null
+        : String(source.settledAt),
     deletedAt:
       source.deletedAt === null || source.deletedAt === undefined
         ? null
@@ -550,6 +554,15 @@ function normalizeSettlementReceptionCandidate(
   const source = raw?.data ?? raw ?? {};
   const netWeight = Number(source.netWeight ?? 0);
   const ricePrice = Number(source.ricePrice ?? 0);
+  const finalNetWeightRaw = source.finalNetWeight ?? source.finalNetweight;
+  const finalNetWeight =
+    finalNetWeightRaw === null || finalNetWeightRaw === undefined
+      ? null
+      : Number(finalNetWeightRaw);
+  const weightToValue =
+    finalNetWeight !== null && Number.isFinite(finalNetWeight) && finalNetWeight > 0
+      ? finalNetWeight
+      : netWeight;
   const rawStatus = String(source.status ?? 'cancelled').toLowerCase();
   const status: SettlementReceptionCandidate['status'] =
     rawStatus === 'analyzed' || rawStatus === 'settled' || rawStatus === 'cancelled'
@@ -579,8 +592,9 @@ function normalizeSettlementReceptionCandidate(
     seasonName: String(source.season?.name ?? ''),
     seasonCode: String(source.season?.code ?? ''),
     netWeight,
+    finalNetWeight: finalNetWeight === null || Number.isNaN(finalNetWeight) ? null : finalNetWeight,
     ricePrice,
-    estimatedAmount: Math.round(netWeight * ricePrice),
+    estimatedAmount: Math.round(weightToValue * ricePrice),
     status,
     dryPercent:
       source.dryPercent === null || source.dryPercent === undefined
