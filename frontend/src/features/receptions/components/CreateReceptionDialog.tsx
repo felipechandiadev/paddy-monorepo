@@ -16,6 +16,10 @@ import {
 import { fetchDefaultTemplate, fetchTemplateById } from '../actions/fetchTemplates.action';
 import { ReceptionProvider } from '../context/ReceptionContext';
 import { useReceptionContext } from '../context/ReceptionContext';
+import { evaluatePurchaseLimit } from '@/features/purchase-limits/actions/limits.action';
+import ExceededLimitDialog from '@/features/purchase-limits/components/ExceededLimitDialog';
+import ReceptionLimitNotice from '@/features/purchase-limits/components/ReceptionLimitNotice';
+import type { LimitEvaluation } from '@/features/purchase-limits/types';
 import {
   PrintableReception,
   ReceptionAnalysis,
@@ -844,10 +848,19 @@ function CreateReceptionDialogContent({
     [moveFocusToNextElement]
   );
 
+  const [exceededLimit, setExceededLimit] = React.useState<LimitEvaluation | null>(null);
+  const [checkingLimit, setCheckingLimit] = React.useState(false);
+  const limitInput = {
+    producerId: Number(data.producerId),
+    kg: Number(data.paddyNet) || 0,
+    price: Number(data.price) || 0,
+    excludeReceptionId: isEditMode ? Number(initialReception?.id) || undefined : undefined,
+  };
+
   const handleDirectSave = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (initializingEditData) {
+    if (initializingEditData || checkingLimit) {
       return;
     }
 
@@ -875,6 +888,16 @@ function CreateReceptionDialogContent({
 
     // Validación pasó, proceed to save
     calculateTotals();
+
+    // Sobre el límite se pide confirmación; si la consulta falla, se guarda igual
+    setCheckingLimit(true);
+    const check = await evaluatePurchaseLimit(limitInput).catch(() => null);
+    setCheckingLimit(false);
+    if (check?.success && check.data.after?.level === 'exceeded') {
+      setExceededLimit(check.data);
+      return;
+    }
+
     await handleSaveReception();
   };
 
@@ -976,6 +999,7 @@ function CreateReceptionDialogContent({
         {/* Columna Derecha - Resumen/Totales */}
         <div className="w-80 overflow-y-auto p-6 bg-white flex flex-col">
           <ReceptionSummary />
+          <ReceptionLimitNotice {...limitInput} />
           
           {/* Footer con botones - pegado al bottom */}
           <div className="flex gap-2 mt-auto pt-6 border-t">
@@ -987,12 +1011,24 @@ function CreateReceptionDialogContent({
             >
               Cancelar
             </Button>
-            <Button loading={loading || initializingEditData} type="submit" className="flex-1">
+            <Button loading={loading || initializingEditData || checkingLimit} type="submit" className="flex-1">
               Guardar
             </Button>
           </div>
         </div>
       </form>
+
+      {exceededLimit && (
+        <ExceededLimitDialog
+          evaluation={exceededLimit}
+          producerName={data.producerName}
+          onCancel={() => setExceededLimit(null)}
+          onConfirm={() => {
+            setExceededLimit(null);
+            void handleSaveReception();
+          }}
+        />
+      )}
 
       {realPrintReception && (
         <PrintDialog

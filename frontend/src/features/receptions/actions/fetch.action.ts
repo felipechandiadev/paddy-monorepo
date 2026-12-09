@@ -377,6 +377,7 @@ export async function fetchReceptions(
       storedBonusKg: parseOptionalNumber(reception.bonusKg),
       storedFinalNetWeight: parseOptionalNumber(reception.finalNetWeight),
       id: reception.id,
+      producerId: Number(reception.producerId ?? reception.producer?.id ?? 0) || undefined,
       producer: reception.producer?.name || reception.producer || '',
       season:
         reception.season?.name ||

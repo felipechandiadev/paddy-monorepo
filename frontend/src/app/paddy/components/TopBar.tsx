@@ -34,6 +34,7 @@ export default function PaddyTopBar() {
       can('seasons.view')         && { label: 'Temporadas',           url: '/paddy/settings/seasons' },
       can('analysis_params.view') && { label: 'Parámetros de Análisis', url: '/paddy/settings/analysis-params' },
       can('templates.view')       && { label: 'Plantillas',           url: '/paddy/settings/templates' },
+      session?.user?.role === 'ADMIN' && { label: 'Límites de compra', url: '/paddy/settings/purchase-limits' },
     ].filter(Boolean) as SideBarMenuItem[];
 
     const reportsChildren = [

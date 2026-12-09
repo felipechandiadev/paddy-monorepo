@@ -18,6 +18,8 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { HealthModule } from './modules/health/health.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { LogisticsModule } from './modules/logistics/logistics.module';
+import { PurchaseLimitsModule } from './modules/purchase-limits/purchase-limits.module';
+import { PurchaseLimit, PurchaseLimitSettings } from './modules/purchase-limits/domain/purchase-limit.entity';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { CorrelationIdMiddleware } from './shared/middleware/correlation-id.middleware';
 
@@ -93,6 +95,8 @@ const databaseSslConfig = isDatabaseSslEnabled
         AuditEvent,
         TruckReception,
         TruckDispatch,
+        PurchaseLimit,
+        PurchaseLimitSettings,
       ],
       synchronize:
         process.env.TYPEORM_SYNCHRONIZE === 'true' &&
@@ -110,6 +114,7 @@ const databaseSslConfig = isDatabaseSslEnabled
     HealthModule,
     AuditModule,
     LogisticsModule,
+    PurchaseLimitsModule,
     DatabaseModule,
   ],
   providers: [],

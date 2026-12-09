@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReactToPrint } from 'react-to-print';
+import { fetchLimitOverview } from '@/features/purchase-limits/actions/limits.action';
+import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
+import type { LimitRow } from '@/features/purchase-limits/types';
 import { fetchReceptions } from '../actions/fetch.action';
 import type { ReceptionListItem } from '../types/receptions.types';
 import { exportPendingReceptions } from '../utils/exportPendingReceptions';
@@ -80,6 +83,36 @@ export function PendingReceptionsList({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // El límite es por temporada: en Histórico no hay semáforo
+  const [limits, setLimits] = useState<{ seasonId: number; byProducer: Map<number, LimitRow> }>();
+  useEffect(() => {
+    if (!seasonId) return;
+    let cancelled = false;
+    void fetchLimitOverview(seasonId)
+      .then((response) => {
+        if (cancelled || !response.success) return;
+        const byProducer = new Map(response.data.rows.map((row) => [row.producerId, row]));
+        setLimits({ seasonId, byProducer });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [seasonId]);
+
+  const lightFor = (producerId?: number) => {
+    const row =
+      limits && limits.seasonId === seasonId && producerId
+        ? limits.byProducer.get(producerId)
+        : undefined;
+    if (!row?.level || row.percent === null) return null;
+    return (
+      <span className="mr-2 inline-flex align-middle">
+        <TrafficLight level={row.level} percent={row.percent} />
+      </span>
+    );
+  };
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -164,7 +197,10 @@ export function PendingReceptionsList({
           </button>
         </td>
         <td className="whitespace-nowrap px-2 py-2">{formatDay(day)}</td>
-        <td className="px-2 py-2">{row.producer}</td>
+        <td className="px-2 py-2">
+          {lightFor(row.producerId)}
+          {row.producer}
+        </td>
         <td className="px-2 py-2 text-right">{formatKg(row.paddyNeto)}</td>
         <td className="whitespace-nowrap px-2 py-2 text-right">{formatMoney(amountOf(row))}</td>
       </tr>
@@ -284,6 +320,7 @@ export function PendingReceptionsList({
                           >
                             {isOpen ? '−' : '+'}
                           </button>
+                          {lightFor(group.items[0]?.producerId)}
                           {group.producer} · {group.items.length}
                         </td>
                         <td className="px-2 py-2 text-right">{formatKg(group.kg)}</td>
