@@ -31,6 +31,12 @@ export interface LimitOverview {
   rows: LimitRow[];
 }
 
+export interface ProducerLimit {
+  seasonId: number;
+  settings: LimitSettings;
+  row: LimitRow;
+}
+
 interface LimitState {
   value: number;
   percent: number;

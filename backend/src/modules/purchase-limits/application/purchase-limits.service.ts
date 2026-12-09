@@ -50,15 +50,27 @@ export class PurchaseLimitsService {
     return this.getSettings();
   }
 
+  /** El límite de un solo productor, para su ficha. */
+  async getProducerLimit(seasonId: number, producerId: number) {
+    const { settings, rows } = await this.getSeasonOverview(seasonId, producerId);
+    if (rows.length === 0) {
+      throw new NotFoundException(`Productor con ID ${producerId} no encontrado`);
+    }
+    return { seasonId, settings, row: rows[0] };
+  }
+
   /** Todos los productores con su límite y lo entregado en la temporada. */
-  async getSeasonOverview(seasonId: number) {
+  async getSeasonOverview(seasonId: number, producerId?: number) {
     await this.requireSeason(seasonId);
     const [producers, limits, settings, season, historic] = await Promise.all([
-      this.producers.find({ where: { deletedAt: IsNull() }, order: { name: 'ASC' } }),
-      this.limits.find({ where: { seasonId } }),
+      this.producers.find({
+        where: { deletedAt: IsNull(), ...(producerId ? { id: producerId } : {}) },
+        order: { name: 'ASC' },
+      }),
+      this.limits.find({ where: { seasonId, ...(producerId ? { producerId } : {}) } }),
       this.getSettings(),
-      this.usageByProducer({ seasonId }),
-      this.usageByProducer({}),
+      this.usageByProducer({ seasonId, producerId }),
+      this.usageByProducer({ producerId }),
     ]);
     const limitByProducer = new Map(limits.map((limit) => [limit.producerId, limit]));
 

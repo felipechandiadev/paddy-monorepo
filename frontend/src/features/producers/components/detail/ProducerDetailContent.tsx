@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { fetchProducerPendingBalance, fetchProducerReceptions } from '../../actions/producers.action';
 import { Producer, ProducerPendingBalance } from '../../types/producers.types';
 import ProducerInfoSection from './ProducerInfoSection';
+import ProducerLimitSection from '@/features/purchase-limits/components/ProducerLimitSection';
 import BankAccountsSection from './BankAccountsSection';
 import ReceptionsSection from './ReceptionsSection';
 import AdvancesSection from './AdvancesSection';
 import SettlementsSection from './SettlementsSection';
 
-type TabType = 'info' | 'bank' | 'receptions' | 'advances' | 'settlements';
+type TabType = 'info' | 'bank' | 'receptions' | 'advances' | 'settlements' | 'limit';
 
 interface ProducerDetailContentProps {
   producer: Producer;
@@ -153,6 +154,7 @@ export default function ProducerDetailContent({
     { id: 'receptions', label: 'Recepciones', icon: 'inventory_2' },
     { id: 'advances', label: 'Anticipos', icon: 'payments' },
     { id: 'settlements', label: 'Liquidaciones', icon: 'receipt_long' },
+    { id: 'limit', label: 'Límite de compra', icon: 'traffic' },
   ];
 
   const handleProducerUpdate = (updatedProducer: Producer) => {
@@ -200,6 +202,8 @@ export default function ProducerDetailContent({
             producerRut={producer.rut}
           />
         );
+      case 'limit':
+        return <ProducerLimitSection key={producer.id} producerId={producer.id} />;
       default:
         return null;
     }

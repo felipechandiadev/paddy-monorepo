@@ -9,6 +9,7 @@ import type {
   LimitEvaluation,
   LimitOverview,
   LimitSettings,
+  ProducerLimit,
 } from '../types';
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<ActionResult<T>> {
@@ -40,6 +41,10 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 
 export async function fetchLimitOverview(seasonId: number) {
   return request<LimitOverview>(`?seasonId=${Number(seasonId)}`);
+}
+
+export async function fetchProducerLimit(seasonId: number, producerId: number) {
+  return request<ProducerLimit>(`/${Number(seasonId)}/${Number(producerId)}`);
 }
 
 export async function evaluatePurchaseLimit(input: EvaluateInput) {

@@ -79,6 +79,14 @@ export class PurchaseLimitsController {
     return this.service.copyFromSeason(seasonId, dto.fromSeasonId);
   }
 
+  @Get(':seasonId/:producerId')
+  getProducerLimit(
+    @Param('seasonId', ParseIntPipe) seasonId: number,
+    @Param('producerId', ParseIntPipe) producerId: number,
+  ) {
+    return this.service.getProducerLimit(seasonId, producerId);
+  }
+
   @Put(':seasonId/:producerId')
   @Roles(RoleEnum.ADMIN)
   setLimit(
