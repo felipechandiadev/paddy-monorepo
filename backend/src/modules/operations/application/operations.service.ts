@@ -138,6 +138,7 @@ export class OperationsService {
     filters?: string,
     page = 1,
     limit = 25,
+    seasonId?: number,
   ) {
     const normalizedSearch = search?.trim();
     const normalizedSort = sort?.toLowerCase() === 'asc' ? 'ASC' : 'DESC';
@@ -193,6 +194,10 @@ export class OperationsService {
 
     if (status) {
       queryBuilder.andWhere('reception.status = :status', { status });
+    }
+
+    if (seasonId) {
+      queryBuilder.andWhere('reception.seasonId = :seasonId', { seasonId });
     }
 
     if (normalizedSearch) {

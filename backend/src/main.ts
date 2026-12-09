@@ -48,7 +48,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
 
   const port = process.env.PORT || 3000;
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.HOST || '0.0.0.0');
 
   console.log(`🚀 Paddy Backend running on port ${port}`);
   console.log(`📚 API Documentation available at /api/v1`);

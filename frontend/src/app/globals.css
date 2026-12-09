@@ -706,3 +706,25 @@ body {
       @apply translate-x-6;
     }
   }
+
+/* Entrada de las columnas en cascada del panel principal */
+@keyframes column-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+/* Panel principal: se acomoda según el ancho de su columna, no el de la pantalla.
+   El orden de menor a mayor ancho importa. */
+@container (min-width: 1100px) {
+  .dash-split-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .dash-split-main {
+    grid-column: span 3 / span 3;
+  }
+  .dash-split-side {
+    grid-column: span 2 / span 2;
+  }
+}

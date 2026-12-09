@@ -1,6 +1,5 @@
 'use client'
 import React, { useState, useContext } from 'react';
-import Image from 'next/image';
 import SideBar, { SideBarMenuItem } from './SideBar';
 // TODO: Create UserProfileDropdown component
 // import UserProfileDropdown from '@/shared/components/ui/TopBar/UserProfileDropdown';
@@ -49,12 +48,17 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
 }) => {
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState<Record<string, boolean>>({});
-  const [logoError, setLogoError] = useState(false);
 
   const resolvedUserName = [firstName, lastName]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     .join(' ')
     .trim() || (typeof userName === 'string' ? userName.trim() : '');
+
+  const initials = resolvedUserName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
 
   const open = () => setShowSidebar(true);
   const close = () => setShowSidebar(false);
@@ -62,42 +66,28 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
   return (
     <SideBarContext.Provider value={{ open, close, isOpen: showSidebar, expanded: sidebarExpanded, setExpanded: setSidebarExpanded }}>
         <div data-test-id="top-bar-root">
-      <header className={`fixed top-0 z-30 w-full flex items-center justify-between px-10 py-2 pb-3 bg-background border-b-[2px] border-primary ${className}`}>
+      <header className={`fixed top-0 z-30 w-full flex h-20 items-center justify-between px-4 md:px-10 bg-white/55 backdrop-blur-lg backdrop-saturate-150 border-b-[2px] border-primary ${className}`}>
           <div className="flex items-center gap-3">
-            {logoSrc ? (
-              !logoError ? (
-                <Image
-                  src={logoSrc}
-                  alt="Logo Paddy"
-                  width={40}
-                  height={40}
-                  unoptimized
-                  className="h-10 w-10 object-contain"
-                  data-test-id="top-bar-logo"
-                  onError={() => setLogoError(true)}
-                />
-              ) : (
-                <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-fallback">
-                  <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
-                    image_not_supported
-                  </span>
-                </div>
-              )
-            ) : (
-              <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-placeholder">
-                <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
-                  image
-                </span>
-              </div>
-            )}
+            {/* Menu button */}
+            <button
+              type="button"
+              onClick={open}
+              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors text-foreground hover:text-secondary focus:outline-none"
+              data-test-id="top-bar-menu-button"
+              aria-label="Abrir menú"
+            >
+              <span className="material-symbols-outlined text-2xl" aria-hidden>
+                menu
+              </span>
+            </button>
             {title && title.trim() && (
-              <span className="text-lg font-bold text-foreground" data-test-id="top-bar-title">{title}</span>
+              <span className="text-xl font-bold text-foreground" data-test-id="top-bar-title">{title}</span>
             )}
           </div>
 
           {/* Right side elements */}
           <div className="flex items-center gap-2">
-            {/* Display logged user name before menu button */}
+            {/* Display logged user name before the avatar */}
             {resolvedUserName && (
               <span className="max-w-56 truncate text-sm font-normal text-foreground" data-test-id="top-bar-user-name" title={resolvedUserName}>
                 {resolvedUserName}
@@ -112,18 +102,15 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
               </>
             )}
 
-            {/* Menu button */}
-            <button
-              type="button"
-              onClick={open}
-              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors text-foreground hover:text-secondary focus:outline-none"
-              data-test-id="top-bar-menu-button"
-              aria-label="Abrir menú"
-            >
-              <span className="material-symbols-outlined text-2xl" aria-hidden>
-                menu
+            {resolvedUserName && (
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111827] text-sm font-semibold text-white"
+                data-test-id="top-bar-avatar"
+                aria-hidden
+              >
+                {initials}
               </span>
-            </button>
+            )}
           </div>
         </header>
         {/* Renderizar SideBar como modal, solo si showSidebar está activo */}

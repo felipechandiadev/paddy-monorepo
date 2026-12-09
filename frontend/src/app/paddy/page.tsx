@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import DashboardCard from '@/features/dashboard/components/DashboardCard';
+import dashboardStyles from '@/features/dashboard/components/dashboard.module.css';
+import DashboardSlider from '@/features/receptions/components/DashboardSlider';
+import PendingReceptionsCard from '@/features/receptions/components/PendingReceptionsCard';
 import { fetchReceptions } from '@/features/receptions/actions/fetch.action';
 import { fetchProducers } from '@/features/producers/actions/producers.action';
 import {
@@ -18,7 +22,6 @@ interface MetricCard {
   label: string;
   value: string;
   supporting: string;
-  tone: 'sky' | 'emerald' | 'amber' | 'rose';
 }
 
 const currencyFormatter = new Intl.NumberFormat('es-CL', {
@@ -71,17 +74,6 @@ function getTransactionTypeLabel(type: Transaction['type']): string {
   };
 
   return labels[type] ?? 'Movimiento';
-}
-
-function getToneClasses(tone: MetricCard['tone']): string {
-  const toneClasses: Record<MetricCard['tone'], string> = {
-    sky: 'from-sky-50 to-sky-100 border-sky-200 text-sky-900',
-    emerald: 'from-emerald-50 to-emerald-100 border-emerald-200 text-emerald-900',
-    amber: 'from-amber-50 to-amber-100 border-amber-200 text-amber-900',
-    rose: 'from-rose-50 to-rose-100 border-rose-200 text-rose-900',
-  };
-
-  return toneClasses[tone];
 }
 
 export default async function PaddyPage() {
@@ -196,103 +188,100 @@ export default async function PaddyPage() {
       label: 'Productores registrados',
       value: formatNumber(producersCount),
       supporting: `${formatNumber(analyzedReceptions)} recepciones analizadas`,
-      tone: 'sky',
     },
     {
       id: 'receptions',
       label: 'Recepciones totales',
       value: formatNumber(totalReceptions),
       supporting: `${formatNumber(settledReceptions)} liquidadas`,
-      tone: 'emerald',
     },
     {
       id: 'completed-settlements',
       label: 'Liquidaciones completadas',
       value: formatNumber(completedSettlements.length),
       supporting: `${formatPercent(settlementCompletionRate)} del total emitido`,
-      tone: 'amber',
     },
     {
       id: 'liquidated-amount',
       label: 'Monto liquidado',
       value: formatCurrency(completedLiquidationAmount),
       supporting: `Promedio ${formatCurrency(averageCompletedSettlement)} por liquidacion`,
-      tone: 'rose',
     },
     {
       id: 'active-advances',
       label: 'Anticipos vigentes',
       value: formatNumber(paidAdvances.length),
       supporting: `${formatCurrency(activeAdvanceExposure)} de exposicion activa`,
-      tone: 'amber',
     },
     {
       id: 'capital-advanced',
       label: 'Capital anticipado acumulado',
       value: formatCurrency(capitalAdvanced),
       supporting: `${formatCurrency(accruedInterest)} en intereses devengados`,
-      tone: 'sky',
     },
   ];
 
   return (
-    <div className="space-y-6 p-5 md:space-y-8 md:p-8">
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 text-white shadow-sm md:p-8">
-        <div className="absolute -right-20 -top-20 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
-        <div className="absolute -bottom-20 left-20 h-56 w-56 rounded-full bg-emerald-400/20 blur-3xl" />
-        <div className="relative">
-          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Bienvenido a Paddy</h1>
-          <p className="mt-2 text-slate-200">
+    <DashboardSlider>
+    <div className="space-y-6 p-5 md:space-y-8 md:p-10">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h1 className="text-[36px] font-bold leading-tight tracking-tight text-[#111827]">
+            Bienvenido a Paddy
+          </h1>
+          <p className="mt-2 text-base text-[#4b5563]">
             Sistema de Gestión de Recepción y Finanzas de Arroz
           </p>
-          <div className="mt-5 grid grid-cols-1 gap-3 text-sm text-slate-100 md:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Estado operacional</p>
-              <p className="mt-1 text-lg font-semibold">{formatPercent(operationCoverage)} comprado</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Libro de existencias · {inventorySeasonLabel}</p>
-            </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Recepciones por liquidar</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(analyzedReceptions)} pendientes</p>
-            </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Ultima actualizacion</p>
-              <p className="mt-1 text-lg font-semibold">{datetimeFormatter.format(new Date())}</p>
-            </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Recepcionados (no liquidados)</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(depositoKg)} kg</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Saldo depósito · paddy neto recibido</p>
-            </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Liquidados</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(liquidadoKg)} kg</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Saldo propio · liquidaciones completadas</p>
-            </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Total temporada</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(totalTemporadaKg)} kg</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Total recibido · {inventorySeasonLabel}</p>
-            </div>
-          </div>
         </div>
-      </section>
+        <p className="text-[13px] text-[#4b5563]">
+          Última actualización:{' '}
+          <strong className="text-[#111827]">{datetimeFormatter.format(new Date())}</strong>
+        </p>
+      </header>
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <section className={dashboardStyles.grid} aria-label="Indicadores">
+        <DashboardCard
+          tone="operation"
+          title="Estado operacional"
+          value={`${formatPercent(operationCoverage)} comprado`}
+          supporting={`Libro de existencias · ${inventorySeasonLabel}`}
+        />
+        <PendingReceptionsCard
+          count={analyzedReceptions}
+          seasonId={dashboardStats?.season?.id ?? dashboardSeasonId ?? undefined}
+          seasonLabel={inventorySeasonLabel}
+        />
+        <DashboardCard
+          tone="operation"
+          title="Recepcionados (no liquidados)"
+          value={`${formatNumber(depositoKg)} kg`}
+          supporting="Saldo depósito · paddy neto recibido"
+        />
+        <DashboardCard
+          tone="operation"
+          title="Liquidados"
+          value={`${formatNumber(liquidadoKg)} kg`}
+          supporting="Saldo propio · liquidaciones completadas"
+        />
+        <DashboardCard
+          tone="operation"
+          title="Total temporada"
+          value={`${formatNumber(totalTemporadaKg)} kg`}
+          supporting={`Total recibido · ${inventorySeasonLabel}`}
+        />
         {dashboardMetrics.map((metric) => (
-          <article
+          <DashboardCard
             key={metric.id}
-            className={`rounded-2xl border bg-gradient-to-br p-5 shadow-sm ${getToneClasses(metric.tone)}`}
-          >
-            <p className="text-sm font-medium opacity-85">{metric.label}</p>
-            <p className="mt-2 text-3xl font-bold tracking-tight">{metric.value}</p>
-            <p className="mt-2 text-sm opacity-85">{metric.supporting}</p>
-          </article>
+            tone="totals"
+            title={metric.label}
+            value={metric.value}
+            supporting={metric.supporting}
+          />
         ))}
       </section>
 
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm xl:col-span-3">
+      <section className="grid grid-cols-1 gap-4 dash-split-grid">
+        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dash-split-main">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">Top productores por monto liquidado</h2>
             <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">
@@ -330,7 +319,7 @@ export default async function PaddyPage() {
           </div>
         </article>
 
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm xl:col-span-2">
+        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dash-split-side">
           <h2 className="text-lg font-semibold text-foreground">Pulso financiero</h2>
           <div className="mt-4 space-y-3 text-sm">
             <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
@@ -419,5 +408,6 @@ export default async function PaddyPage() {
         </div>
       </section>
     </div>
+    </DashboardSlider>
   );
 }

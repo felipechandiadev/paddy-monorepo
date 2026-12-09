@@ -20,6 +20,7 @@
     "@fontsource/material-symbols-sharp": "^5.2.35",
     "@nivo/line": "^0.99.0",
     "@tanstack/react-query": "^5.90.21",
+    "exceljs": "^4.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.575.0",
     "luxon": "^3.7.2",

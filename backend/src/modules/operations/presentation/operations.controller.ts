@@ -57,6 +57,7 @@ export class OperationsController {
     @Query('filters') filters?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
     @Query('limit', new DefaultValuePipe(25), ParseIntPipe) limit?: number,
+    @Query('seasonId') seasonId?: string,
   ) {
     const shouldIncludeDeleted =
       includeDeleted === 'true' || includeDeleted === '1';
@@ -73,6 +74,7 @@ export class OperationsController {
       filters,
       page,
       limit,
+      Number(seasonId) || undefined,
     );
   }
 

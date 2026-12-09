@@ -1,0 +1,162 @@
+/* Panel principal: fondo aurora y tarjetas tipo vidrio. */
+
+.aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.blob {
+  position: absolute;
+  width: 55%;
+  height: 65%;
+  filter: blur(70px);
+  opacity: 0.75;
+  animation: drift 20s ease-in-out infinite alternate;
+}
+
+.turquoise {
+  top: -22%;
+  left: -8%;
+  background: radial-gradient(closest-side, rgba(94, 234, 212, 0.55), transparent);
+}
+
+.violet {
+  top: -18%;
+  right: -10%;
+  background: radial-gradient(closest-side, rgba(167, 139, 250, 0.5), transparent);
+  animation-duration: 25s;
+}
+
+.sky {
+  bottom: -24%;
+  left: 22%;
+  background: radial-gradient(closest-side, rgba(125, 211, 252, 0.5), transparent);
+  animation-duration: 16s;
+}
+
+.lime {
+  right: -8%;
+  bottom: -14%;
+  background: radial-gradient(closest-side, rgba(190, 242, 100, 0.35), transparent);
+  animation-duration: 23s;
+}
+
+@keyframes drift {
+  to {
+    transform: translate(9%, 7%) scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob {
+    animation: none;
+  }
+}
+
+/* Según el ancho de la columna del panel, no el de la pantalla. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+@container (min-width: 560px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Con menos ancho, los montos no caben en cuatro columnas. */
+@container (min-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.card {
+  --tint: rgba(255, 255, 255, 0.55);
+  display: flex;
+  min-height: 168px;
+  width: 100%;
+  flex-direction: column;
+  padding: 20px 22px;
+  text-align: left;
+  background: var(--tint);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 20px;
+  box-shadow:
+    0 8px 32px rgba(31, 38, 135, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.operation {
+  --tint: rgba(236, 253, 250, 0.6);
+}
+
+.totals {
+  --tint: rgba(245, 243, 255, 0.6);
+}
+
+.card:hover {
+  transform: translateY(-3px);
+}
+
+.operation:hover {
+  --tint: rgba(236, 253, 250, 0.82);
+}
+
+.totals:hover {
+  --tint: rgba(245, 243, 255, 0.82);
+}
+
+.action {
+  cursor: pointer;
+}
+
+.action:focus-visible {
+  outline: 2px solid #111827;
+  outline-offset: 2px;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+}
+
+/* El valor y su texto quedan anclados al pie de la tarjeta. */
+.value {
+  margin-top: auto;
+  padding-top: 16px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111827;
+}
+
+.totals .value {
+  font-size: 28px;
+}
+
+.supporting {
+  margin-top: 2px;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+  .card:hover {
+    transform: none;
+  }
+}
