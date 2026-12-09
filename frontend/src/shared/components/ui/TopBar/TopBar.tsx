@@ -1,5 +1,6 @@
 'use client'
 import React, { useState, useContext } from 'react';
+import Image from 'next/image';
 import SideBar, { SideBarMenuItem } from './SideBar';
 // TODO: Create UserProfileDropdown component
 // import UserProfileDropdown from '@/shared/components/ui/TopBar/UserProfileDropdown';
@@ -48,17 +49,12 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
 }) => {
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState<Record<string, boolean>>({});
+  const [logoError, setLogoError] = useState(false);
 
   const resolvedUserName = [firstName, lastName]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     .join(' ')
     .trim() || (typeof userName === 'string' ? userName.trim() : '');
-
-  const initials = resolvedUserName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
 
   const open = () => setShowSidebar(true);
   const close = () => setShowSidebar(false);
@@ -87,7 +83,7 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
 
           {/* Right side elements */}
           <div className="flex items-center gap-2">
-            {/* Display logged user name before the avatar */}
+            {/* Display logged user name before the logo */}
             {resolvedUserName && (
               <span className="max-w-56 truncate text-sm font-normal text-foreground" data-test-id="top-bar-user-name" title={resolvedUserName}>
                 {resolvedUserName}
@@ -102,14 +98,31 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
               </>
             )}
 
-            {resolvedUserName && (
-              <span
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111827] text-sm font-semibold text-white"
-                data-test-id="top-bar-avatar"
-                aria-hidden
-              >
-                {initials}
-              </span>
+            {logoSrc ? (
+              !logoError ? (
+                <Image
+                  src={logoSrc}
+                  alt="Logo Paddy"
+                  width={40}
+                  height={40}
+                  unoptimized
+                  className="h-10 w-10 object-contain"
+                  data-test-id="top-bar-logo"
+                  onError={() => setLogoError(true)}
+                />
+              ) : (
+                <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-fallback">
+                  <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
+                    image_not_supported
+                  </span>
+                </div>
+              )
+            ) : (
+              <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-placeholder">
+                <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
+                  image
+                </span>
+              </div>
             )}
           </div>
         </header>
