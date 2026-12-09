@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import LimitsCard from '@/features/purchase-limits/components/LimitsCard';
 import {
   useOpenAdvancesEvaluation,
+  useOpenCompletedSettlements,
   useOpenLimits,
   useOpenPendingReceptions,
   useOpenProducers,
@@ -142,6 +143,7 @@ function MetricCard({
   const openPending = useOpenPendingReceptions();
   const openProducers = useOpenProducers();
   const openAdvances = useOpenAdvancesEvaluation();
+  const openSettlements = useOpenCompletedSettlements();
 
   useEffect(() => {
     if (!restored || scope === null) return;
@@ -192,6 +194,16 @@ function MetricCard({
               seasonLabel: scopeName,
             }),
         }
+      : card.id === 'completed-settlements' && data && scope !== null
+        ? {
+            label: `Ver detalle: ${card.value(data)} liquidaciones completadas, ${scopeName}`,
+            onClick: () =>
+              openSettlements({
+                expectedCount: data.settlements.completed,
+                seasonId: scope === 'historico' ? undefined : scope,
+                seasonLabel: scopeName,
+              }),
+          }
       : card.id === 'active-advances' && data && scope !== null
         ? {
             label: `Evaluar anticipos: ${card.value(data)} vigentes, ${scopeName}`,

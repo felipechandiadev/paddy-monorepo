@@ -16,6 +16,12 @@ import type { Producer } from '@/features/producers/types/producers.types';
 import AdvancesEvaluationPanel, {
   AdvancesEvaluationQuery,
 } from '@/features/advances-evaluation/components/AdvancesEvaluationPanel';
+import {
+  CompletedSettlementsList,
+  CompletedSettlementsQuery,
+} from '@/features/settlements-panel/components/CompletedSettlementsList';
+import { SettlementDetail } from '@/features/settlements-panel/components/SettlementDetail';
+import type { Settlement } from '@/features/finances/types/finances.types';
 import LimitDetailPanel, { LimitDetailQuery } from '@/features/purchase-limits/components/LimitDetailPanel';
 import LimitsPanel, { LimitsQuery } from '@/features/purchase-limits/components/LimitsPanel';
 import type { ReceptionListItem } from '../types/receptions.types';
@@ -40,6 +46,10 @@ export const useOpenProducers = () => useContext(OpenProducersContext);
 const OpenAdvancesContext = createContext<(query: AdvancesEvaluationQuery) => void>(() => {});
 
 export const useOpenAdvancesEvaluation = () => useContext(OpenAdvancesContext);
+
+const OpenSettlementsContext = createContext<(query: CompletedSettlementsQuery) => void>(() => {});
+
+export const useOpenCompletedSettlements = () => useContext(OpenSettlementsContext);
 
 const DURATION_MS = 350;
 const LIST_WIDTH = 'md:w-[clamp(560px,45vw,760px)]';
@@ -79,6 +89,9 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
   const [producerSel, setProducerSel] = useState<Producer | null>(null);
   /** Si hay consulta de anticipos, la columna muestra su evaluación (sin columna de detalle). */
   const [advances, setAdvances] = useState<AdvancesEvaluationQuery | null>(null);
+  /** Si hay consulta de liquidaciones, la columna lista las completadas; el detalle abre al elegir una. */
+  const [settlements, setSettlements] = useState<CompletedSettlementsQuery | null>(null);
+  const [settlementSel, setSettlementSel] = useState<Settlement | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -95,6 +108,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setLimits(null);
       setProducers(null);
       setAdvances(null);
+      setSettlements(null);
       setSelected(null);
       setOpenCount((count) => count + 1); // recarga la lista en cada apertura
       setColumns(1);
@@ -109,6 +123,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setQuery(null);
       setProducers(null);
       setAdvances(null);
+      setSettlements(null);
       setSelected(null);
       setLimitDetail(null);
       setOpenCount((count) => count + 1);
@@ -124,6 +139,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setQuery(null);
       setLimits(null);
       setAdvances(null);
+      setSettlements(null);
       setSelected(null);
       setLimitDetail(null);
       setProducerSel(null);
@@ -137,12 +153,31 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
     (next: AdvancesEvaluationQuery) => {
       cancelClose();
       setAdvances(next);
+      setSettlements(null);
       setQuery(null);
       setLimits(null);
       setProducers(null);
       setSelected(null);
       setLimitDetail(null);
       setProducerSel(null);
+      setOpenCount((count) => count + 1);
+      setColumns(1);
+    },
+    [cancelClose],
+  );
+
+  const openSettlements = useCallback(
+    (next: CompletedSettlementsQuery) => {
+      cancelClose();
+      setSettlements(next);
+      setAdvances(null);
+      setQuery(null);
+      setLimits(null);
+      setProducers(null);
+      setSelected(null);
+      setLimitDetail(null);
+      setProducerSel(null);
+      setSettlementSel(null);
       setOpenCount((count) => count + 1);
       setColumns(1);
     },
@@ -186,6 +221,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
     <OpenLimitsContext.Provider value={openLimits}>
     <OpenProducersContext.Provider value={openProducers}>
     <OpenAdvancesContext.Provider value={openAdvances}>
+    <OpenSettlementsContext.Provider value={openSettlements}>
       <div ref={containerRef} className="flex h-full overflow-x-auto overflow-y-hidden print:h-auto">
         {/* Se angosta al abrir columnas; sus tarjetas se reacomodan hacia abajo */}
         <div className="relative w-full shrink-0 bg-white [container-type:inline-size] md:w-auto md:min-w-[320px] md:flex-1 md:shrink">
@@ -210,6 +246,21 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
                   name: row.name,
                   rut: row.rut,
                 });
+                setColumns(2);
+              }}
+              onClose={() => closeTo(0)}
+            />
+          </Column>
+        )}
+        {columns >= 1 && settlements && (
+          <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
+            <CompletedSettlementsList
+              key={openCount}
+              {...settlements}
+              selectedId={columns === 2 ? settlementSel?.id : undefined}
+              onSelect={(settlement) => {
+                cancelClose();
+                setSettlementSel(settlement);
                 setColumns(2);
               }}
               onClose={() => closeTo(0)}
@@ -266,12 +317,18 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
             />
           </Column>
         )}
+        {columns === 2 && settlements && settlementSel && (
+          <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
+            <SettlementDetail key={settlementSel.id} settlement={settlementSel} onClose={() => closeTo(1)} />
+          </Column>
+        )}
         {columns === 2 && selected && (
           <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
             <ReceptionDetail reception={selected} onClose={() => closeTo(1)} />
           </Column>
         )}
       </div>
+    </OpenSettlementsContext.Provider>
     </OpenAdvancesContext.Provider>
     </OpenProducersContext.Provider>
     </OpenLimitsContext.Provider>

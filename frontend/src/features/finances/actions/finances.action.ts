@@ -646,6 +646,7 @@ interface FetchTransactionsResult {
 
 interface FetchSettlementsParams {
   producerId?: number;
+  seasonId?: number;
   status?: Settlement['status'];
   page?: number;
   limit?: number;
@@ -947,6 +948,10 @@ export async function fetchSettlements(
 
     if (params?.producerId) {
       queryParams.append('producerId', String(params.producerId));
+    }
+
+    if (params?.seasonId) {
+      queryParams.append('seasonId', String(params.seasonId));
     }
 
     if (params?.status) {
