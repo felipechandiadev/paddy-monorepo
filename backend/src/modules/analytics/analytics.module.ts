@@ -8,7 +8,9 @@ import {
 } from '@modules/finances/domain/finances.entity';
 import { Producer } from '@modules/producers/domain/producer.entity';
 import { Season } from '@modules/configuration/domain/configuration.entity';
+import { FinancesModule } from '@modules/finances/finances.module';
 import { AnalyticsService } from './application/analytics.service';
+import { DashboardMetricsService } from './application/dashboard-metrics.service';
 import { AnalyticsController } from './presentation/analytics.controller';
 
 @Module({
@@ -21,9 +23,10 @@ import { AnalyticsController } from './presentation/analytics.controller';
       Transaction,
       Season,
     ]),
+    FinancesModule,
   ],
   controllers: [AnalyticsController],
-  providers: [AnalyticsService],
+  providers: [AnalyticsService, DashboardMetricsService],
   exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

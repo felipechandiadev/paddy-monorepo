@@ -1,10 +1,7 @@
 import Link from 'next/link';
-import DashboardCard from '@/features/dashboard/components/DashboardCard';
-import dashboardStyles from '@/features/dashboard/components/dashboard.module.css';
+import DashboardGrid from '@/features/dashboard/components/DashboardGrid';
 import DashboardSlider from '@/features/receptions/components/DashboardSlider';
-import PendingReceptionsCard from '@/features/receptions/components/PendingReceptionsCard';
 import { fetchReceptions } from '@/features/receptions/actions/fetch.action';
-import { fetchProducers } from '@/features/producers/actions/producers.action';
 import {
   fetchAdvanceSeasonOptions,
   fetchAdvances,
@@ -12,17 +9,8 @@ import {
   fetchTransactions,
 } from '@/features/finances/actions/finances.action';
 import { Transaction } from '@/features/finances/types/finances.types';
-import { fetchDashboardStats } from '@/features/reports/actions/reports.action';
-import { resolveDashboardSeasonId } from '@/features/reports/utils/resolveDashboardSeasonId';
 
 export const dynamic = 'force-dynamic';
-
-interface MetricCard {
-  id: string;
-  label: string;
-  value: string;
-  supporting: string;
-}
 
 const currencyFormatter = new Intl.NumberFormat('es-CL', {
   style: 'currency',
@@ -36,15 +24,17 @@ const numberFormatter = new Intl.NumberFormat('es-CL', {
   maximumFractionDigits: 0,
 });
 
-const percentFormatter = new Intl.NumberFormat('es-CL', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
-const datetimeFormatter = new Intl.DateTimeFormat('es-CL', {
+// El servidor corre en UTC: la hora se muestra en la de Chile
+const updatedAtFormatter = new Intl.DateTimeFormat('es-CL', {
   dateStyle: 'medium',
   timeStyle: 'short',
+  timeZone: 'America/Santiago',
+});
+
+// Las transacciones guardan solo el día; en UTC no se corre al anterior
+const dayFormatter = new Intl.DateTimeFormat('es-CL', {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
 });
 
 function sumBy<T>(items: T[], selector: (item: T) => number): number {
@@ -57,10 +47,6 @@ function formatCurrency(value: number): string {
 
 function formatNumber(value: number): string {
   return numberFormatter.format(Number.isFinite(value) ? value : 0);
-}
-
-function formatPercent(value: number): string {
-  return percentFormatter.format(Number.isFinite(value) ? value : 0);
 }
 
 function getTransactionTypeLabel(type: Transaction['type']): string {
@@ -77,83 +63,27 @@ function getTransactionTypeLabel(type: Transaction['type']): string {
 }
 
 export default async function PaddyPage() {
-  const seasonsResult = await fetchAdvanceSeasonOptions();
-  const dashboardSeasonId = resolveDashboardSeasonId(seasonsResult.data ?? []);
+  const [seasonsResult, advancesResult, settlementsResult, transactionsResult, cancelledResult] =
+    await Promise.all([
+      fetchAdvanceSeasonOptions(),
+      fetchAdvances(),
+      fetchSettlements(),
+      fetchTransactions(),
+      fetchReceptions({ status: 'cancelled', includeDeleted: false, page: 1, limit: 1 }),
+    ]);
 
-  const [
-    producersResult,
-    advancesResult,
-    settlementsResult,
-    transactionsResult,
-    dashboardStatsResult,
-    analyzedReceptionsResult,
-    settledReceptionsResult,
-    cancelledReceptionsResult,
-  ] = await Promise.all([
-    fetchProducers({ page: 1, limit: 10 }),
-    fetchAdvances(),
-    fetchSettlements(),
-    fetchTransactions(),
-    fetchDashboardStats(
-      dashboardSeasonId ? { seasonId: dashboardSeasonId } : {},
-    ),
-    fetchReceptions({ status: 'analyzed', includeDeleted: false, page: 1, limit: 1 }),
-    fetchReceptions({ status: 'settled', includeDeleted: false, page: 1, limit: 1 }),
-    fetchReceptions({ status: 'cancelled', includeDeleted: false, page: 1, limit: 1 }),
-  ]);
+  const seasons = (seasonsResult.data ?? []).map(({ id, name }) => ({ id, name }));
+  const activeSeasonId = seasonsResult.data?.find((season) => season.isActive)?.id ?? null;
+  const cancelledReceptions = cancelledResult.total;
 
-  const dashboardStats = dashboardStatsResult.success ? dashboardStatsResult.data : null;
-  const inventoryBook = dashboardStats?.inventoryBook ?? null;
-
-  const producersCount = producersResult.total;
-
-  const analyzedReceptions =
-    dashboardStats?.analyzedReceptions ?? analyzedReceptionsResult.total;
-  const settledReceptions =
-    dashboardStats?.settledReceptions ?? settledReceptionsResult.total;
-  const cancelledReceptions = cancelledReceptionsResult.total;
-  const totalReceptions =
-    dashboardStats?.totalReceptions ??
-    analyzedReceptions + settledReceptions + cancelledReceptions;
-
-  const depositoKg = inventoryBook?.depositoKg ?? 0;
-  const liquidadoKg = inventoryBook?.propioKg ?? 0;
-  const totalTemporadaKg = inventoryBook?.totalKg ?? 0;
-  const inventorySeasonLabel = dashboardStats?.season?.name ?? 'temporada';
-
-  const advances = advancesResult.data;
-  const paidAdvances = advances.filter((advance) => advance.status === 'paid');
-  const settledAdvances = advances.filter((advance) => advance.status === 'settled');
-  const activeAdvanceExposure = sumBy(
-    paidAdvances,
-    (advance) => advance.amount + advance.accruedInterest,
-  );
-
+  const settledAdvances = advancesResult.data.filter((advance) => advance.status === 'settled');
   const settlements = settlementsResult.data;
   const completedSettlements = settlements.filter(
     (settlement) => settlement.status === 'completed',
   );
-  const draftSettlements = settlements.filter((settlement) => settlement.status === 'draft');
-
-  const completedLiquidationAmount = sumBy(
-    completedSettlements,
-    (settlement) => settlement.liquidationTotal,
-  );
-  const pendingDraftAmount = sumBy(draftSettlements, (settlement) => settlement.amountDue);
-
-  const operationCoverage =
-    totalTemporadaKg > 0 ? liquidadoKg / totalTemporadaKg : 0;
-  const settlementCompletionRate =
-    settlements.length > 0 ? completedSettlements.length / settlements.length : 0;
-  const averageCompletedSettlement =
-    completedSettlements.length > 0
-      ? completedLiquidationAmount / completedSettlements.length
-      : 0;
-
-  const capitalAdvanced = sumBy(advances, (advance) => advance.amount);
-  const accruedInterest = sumBy(
-    advances.filter((advance) => advance.status !== 'cancelled'),
-    (advance) => advance.accruedInterest,
+  const pendingDraftAmount = sumBy(
+    settlements.filter((settlement) => settlement.status === 'draft'),
+    (settlement) => settlement.amountDue,
   );
 
   const liquidationsByProducer = completedSettlements.reduce<Map<string, number>>(
@@ -182,45 +112,6 @@ export default async function PaddyPage() {
     })
     .slice(0, 6);
 
-  const dashboardMetrics: MetricCard[] = [
-    {
-      id: 'producers',
-      label: 'Productores registrados',
-      value: formatNumber(producersCount),
-      supporting: `${formatNumber(analyzedReceptions)} recepciones analizadas`,
-    },
-    {
-      id: 'receptions',
-      label: 'Recepciones totales',
-      value: formatNumber(totalReceptions),
-      supporting: `${formatNumber(settledReceptions)} liquidadas`,
-    },
-    {
-      id: 'completed-settlements',
-      label: 'Liquidaciones completadas',
-      value: formatNumber(completedSettlements.length),
-      supporting: `${formatPercent(settlementCompletionRate)} del total emitido`,
-    },
-    {
-      id: 'liquidated-amount',
-      label: 'Monto liquidado',
-      value: formatCurrency(completedLiquidationAmount),
-      supporting: `Promedio ${formatCurrency(averageCompletedSettlement)} por liquidacion`,
-    },
-    {
-      id: 'active-advances',
-      label: 'Anticipos vigentes',
-      value: formatNumber(paidAdvances.length),
-      supporting: `${formatCurrency(activeAdvanceExposure)} de exposicion activa`,
-    },
-    {
-      id: 'capital-advanced',
-      label: 'Capital anticipado acumulado',
-      value: formatCurrency(capitalAdvanced),
-      supporting: `${formatCurrency(accruedInterest)} en intereses devengados`,
-    },
-  ];
-
   return (
     <DashboardSlider>
     <div className="space-y-6 p-5 md:space-y-8 md:p-10">
@@ -235,50 +126,11 @@ export default async function PaddyPage() {
         </div>
         <p className="text-[13px] text-[#4b5563]">
           Última actualización:{' '}
-          <strong className="text-[#111827]">{datetimeFormatter.format(new Date())}</strong>
+          <strong className="text-[#111827]">{updatedAtFormatter.format(new Date())}</strong>
         </p>
       </header>
 
-      <section className={dashboardStyles.grid} aria-label="Indicadores">
-        <DashboardCard
-          tone="operation"
-          title="Estado operacional"
-          value={`${formatPercent(operationCoverage)} comprado`}
-          supporting={`Libro de existencias · ${inventorySeasonLabel}`}
-        />
-        <PendingReceptionsCard
-          count={analyzedReceptions}
-          seasonId={dashboardStats?.season?.id ?? dashboardSeasonId ?? undefined}
-          seasonLabel={inventorySeasonLabel}
-        />
-        <DashboardCard
-          tone="operation"
-          title="Recepcionados (no liquidados)"
-          value={`${formatNumber(depositoKg)} kg`}
-          supporting="Saldo depósito · paddy neto recibido"
-        />
-        <DashboardCard
-          tone="operation"
-          title="Liquidados"
-          value={`${formatNumber(liquidadoKg)} kg`}
-          supporting="Saldo propio · liquidaciones completadas"
-        />
-        <DashboardCard
-          tone="operation"
-          title="Total temporada"
-          value={`${formatNumber(totalTemporadaKg)} kg`}
-          supporting={`Total recibido · ${inventorySeasonLabel}`}
-        />
-        {dashboardMetrics.map((metric) => (
-          <DashboardCard
-            key={metric.id}
-            tone="totals"
-            title={metric.label}
-            value={metric.value}
-            supporting={metric.supporting}
-          />
-        ))}
-      </section>
+      <DashboardGrid seasons={seasons} activeSeasonId={activeSeasonId} />
 
       <section className="grid grid-cols-1 gap-4 dash-split-grid">
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dash-split-main">
@@ -387,7 +239,7 @@ export default async function PaddyPage() {
                 recentTransactions.map((transaction) => (
                   <tr key={transaction.id} className="border-b border-gray-100 last:border-b-0">
                     <td className="px-2 py-3 text-gray-700">
-                      {datetimeFormatter.format(new Date(transaction.transactionDate))}
+                      {dayFormatter.format(new Date(transaction.transactionDate))}
                     </td>
                     <td className="px-2 py-3">
                       <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">

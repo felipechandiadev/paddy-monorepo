@@ -15,13 +15,17 @@ import { Response } from 'express';
 import { AnalyticsService } from '../application/analytics.service';
 import { JwtAuthGuard } from '../../../shared/guards';
 import { AdvanceStatusEnum } from '../../../shared/enums';
+import { DashboardMetricsService } from '../application/dashboard-metrics.service';
 
 @Controller('analytics')
 @UseGuards(JwtAuthGuard)
 export class AnalyticsController {
   private readonly logger = new Logger(AnalyticsController.name);
 
-  constructor(private analyticsService: AnalyticsService) {}
+  constructor(
+    private analyticsService: AnalyticsService,
+    private dashboardMetricsService: DashboardMetricsService,
+  ) {}
 
   private parseOptionalPositiveInt(
     value: string | undefined,
@@ -47,6 +51,21 @@ export class AnalyticsController {
   async getDashboard(@Query('seasonId') seasonId?: number) {
     this.logger.log(`[GET] /analytics/dashboard - seasonId: ${seasonId}`);
     return await this.analyticsService.getDashboardStats(seasonId);
+  }
+
+  // Métricas de las tarjetas: ?seasonId=N o ?historico=true (uno de los dos)
+  @Get('dashboard-metrics')
+  async getDashboardMetrics(
+    @Query('seasonId') seasonId?: string,
+    @Query('historico') historico?: string,
+  ) {
+    const parsedSeasonId = this.parseOptionalPositiveInt(seasonId, 'seasonId');
+
+    if (Boolean(parsedSeasonId) === (historico === 'true')) {
+      throw new BadRequestException('Indica seasonId o historico=true');
+    }
+
+    return this.dashboardMetricsService.getMetrics(parsedSeasonId);
   }
 
   // ===== PRODUCTORES =====

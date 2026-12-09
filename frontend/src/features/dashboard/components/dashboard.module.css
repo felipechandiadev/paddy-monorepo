@@ -50,7 +50,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blob {
+  .blob,
+  .skeleton {
     animation: none;
   }
 }
@@ -117,13 +118,83 @@
   --tint: rgba(245, 243, 255, 0.82);
 }
 
+.card {
+  position: relative;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
 .action {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
   cursor: pointer;
 }
 
 .action:focus-visible {
   outline: 2px solid #111827;
   outline-offset: 2px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.select {
+  position: relative;
+  z-index: 2;
+  max-width: 62%;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 4px 4px 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #111827;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.notice {
+  padding-top: 16px;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.link {
+  position: relative;
+  z-index: 2;
+  font-weight: 700;
+  color: #111827;
+  text-decoration: underline;
+}
+
+.skeleton {
+  display: block;
+  height: 32px;
+  width: 65%;
+  border-radius: 8px;
+  background: rgba(17, 24, 39, 0.09);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
 }
 
 .title {
@@ -134,7 +205,6 @@
 
 /* El valor y su texto quedan anclados al pie de la tarjeta. */
 .value {
-  margin-top: auto;
   padding-top: 16px;
   font-size: 24px;
   font-weight: 700;

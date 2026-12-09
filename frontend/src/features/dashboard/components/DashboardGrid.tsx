@@ -1,0 +1,199 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useOpenPendingReceptions } from '@/features/receptions/components/DashboardSlider';
+import { fetchDashboardMetrics } from '../actions/metrics.action';
+import type { DashboardMetrics, DashboardScope, MetricsResult, SeasonOption } from '../types';
+import { CardDefinition, CARDS } from './cards';
+import DashboardCard from './DashboardCard';
+import styles from './dashboard.module.css';
+
+const CACHE_MS = 60_000;
+type Loader = (scope: DashboardScope) => Promise<MetricsResult>;
+
+const scopeListeners = new Set<() => void>();
+const subscribeToScopes = (listener: () => void) => {
+  scopeListeners.add(listener);
+  return () => void scopeListeners.delete(listener);
+};
+
+/** Elección guardada mientras dure la sesión del navegador. `undefined` antes de leerla. */
+function useStoredScope(key: string) {
+  const saved = useSyncExternalStore<string | null | undefined>(
+    subscribeToScopes,
+    () => sessionStorage.getItem(key),
+    () => undefined,
+  );
+  const save = (value: string) => {
+    sessionStorage.setItem(key, value);
+    scopeListeners.forEach((listener) => listener());
+  };
+  return [saved, save] as const;
+}
+
+interface Props {
+  seasons: SeasonOption[];
+  activeSeasonId: number | null;
+  /** Se reemplaza en pruebas. */
+  loadMetrics?: Loader;
+}
+
+export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = fetchDashboardMetrics }: Props) {
+  // Una consulta por alcance, compartida entre tarjetas y reutilizada por un minuto
+  const cache = useRef(new Map<DashboardScope, { at: number; result: Promise<MetricsResult> }>());
+
+  const load = useCallback<Loader>(
+    (scope) => {
+      const hit = cache.current.get(scope);
+      if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
+
+      const result = loadMetrics(scope)
+        .catch((): MetricsResult => ({ success: false, error: 'No se pudieron cargar los datos' }))
+        .then((value) => {
+          if (!value.success) cache.current.delete(scope); // los errores no se guardan
+          return value;
+        });
+      cache.current.set(scope, { at: Date.now(), result });
+      return result;
+    },
+    [loadMetrics],
+  );
+
+  return (
+    <section className={styles.grid} aria-label="Indicadores">
+      {CARDS.map((card) => (
+        <MetricCard
+          key={card.id}
+          card={card}
+          seasons={seasons}
+          activeSeasonId={activeSeasonId}
+          load={load}
+        />
+      ))}
+    </section>
+  );
+}
+
+/** "COSECHA 2026" -> "Cosecha 2026" para el selector. */
+const optionLabel = (name: string) =>
+  name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name;
+
+function MetricCard({
+  card,
+  seasons,
+  activeSeasonId,
+  load,
+}: {
+  card: CardDefinition;
+  seasons: SeasonOption[];
+  activeSeasonId: number | null;
+  load: Loader;
+}) {
+  const [saved, saveScope] = useStoredScope(`paddy.dashboard.scope.${card.id}`);
+  const restored = saved !== undefined;
+
+  // null = no hay cosecha activa configurada
+  const scope: DashboardScope | null =
+    saved === 'historico'
+      ? 'historico'
+      : (seasons.find((season) => String(season.id) === saved)?.id ??
+        (card.defaultScope === 'historico' ? 'historico' : activeSeasonId));
+
+  const [result, setResult] = useState<{ scope: DashboardScope; value: MetricsResult }>();
+  const [attempt, setAttempt] = useState(0);
+  const openPending = useOpenPendingReceptions();
+
+  useEffect(() => {
+    if (!restored || scope === null) return;
+    let cancelled = false;
+    void load(scope).then((value) => {
+      if (!cancelled) setResult({ scope, value });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restored, scope, load, attempt]);
+
+  const current = result && result.scope === scope ? result.value : undefined;
+  const data: DashboardMetrics | null =
+    current?.success && card.hasData(current.data) ? current.data : null;
+  const scopeName =
+    scope === 'historico' ? 'Histórico' : (seasons.find((s) => s.id === scope)?.name ?? '');
+
+  const selector = (
+    <select
+      className={styles.select}
+      aria-label={`Alcance de ${card.title}`}
+      value={scope ?? ''}
+      onChange={(event) => saveScope(event.target.value)}
+    >
+      {scope === null && (
+        <option value="" disabled>
+          Elegir
+        </option>
+      )}
+      {seasons.map((season) => (
+        <option key={season.id} value={season.id}>
+          {optionLabel(season.name)}
+        </option>
+      ))}
+      <option value="historico">Histórico</option>
+    </select>
+  );
+
+  const action =
+    card.id === 'pending' && data && scope !== null
+      ? {
+          label: `Ver detalle: ${card.value(data)}, ${scopeName}`,
+          onClick: () =>
+            openPending({
+              expectedCount: data.receptions.pending,
+              seasonId: scope === 'historico' ? undefined : scope,
+              seasonLabel: scopeName,
+            }),
+        }
+      : undefined;
+
+  return (
+    <DashboardCard title={card.title} tone={card.tone} selector={selector} action={action}>
+      {scope === null ? (
+        <p className={styles.notice}>
+          No hay cosecha activa.{' '}
+          <Link href="/paddy/settings/seasons" className={styles.link}>
+            Configurar
+          </Link>
+        </p>
+      ) : !current ? (
+        <>
+          <span className={styles.skeleton} aria-hidden />
+          <span className="sr-only">Cargando {card.title}</span>
+        </>
+      ) : !current.success ? (
+        <p className={styles.notice}>
+          {current.error}.{' '}
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              setResult(undefined);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </p>
+      ) : !data ? (
+        <>
+          <span className={styles.value}>Sin datos</span>
+          <span className={styles.supporting}>{scopeName}</span>
+        </>
+      ) : (
+        <>
+          <span className={styles.value}>{card.value(data)}</span>
+          <span className={styles.supporting}>{card.supporting(data, scopeName)}</span>
+        </>
+      )}
+    </DashboardCard>
+  );
+}
