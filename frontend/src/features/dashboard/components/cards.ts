@@ -41,7 +41,7 @@ export const CARDS: CardDefinition[] = [
     defaultScope: 'active',
     hasData: (m) => m.receptions.total > 0,
     value: (m) => `${number.format(m.receptions.pending)} pendientes`,
-    supporting: () => 'Ver detalle →',
+    supporting: () => '',
   },
   {
     id: 'deposit',

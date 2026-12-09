@@ -198,6 +198,42 @@
   }
 }
 
+.handle {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  height: 28px;
+  width: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #9ca3af;
+  cursor: grab;
+  touch-action: none;
+}
+
+.handle span {
+  font-size: 20px;
+}
+
+.handle:hover,
+.handle:focus-visible {
+  color: #111827;
+  background: rgba(17, 24, 39, 0.06);
+}
+
+.dragging,
+.dragging:hover {
+  border: 1px dashed #6b7280;
+  opacity: 0.7;
+}
+
+.dragging .handle {
+  cursor: grabbing;
+}
+
 .title {
   font-size: 14px;
   font-weight: 500;
@@ -218,7 +254,9 @@
 }
 
 .supporting {
+  min-height: 20px;
   margin-top: 2px;
+  padding-right: 14px;
   font-size: 13px;
   color: #4b5563;
 }

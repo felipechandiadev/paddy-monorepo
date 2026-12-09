@@ -6,10 +6,12 @@ import { useOpenPendingReceptions } from '@/features/receptions/components/Dashb
 import { fetchDashboardMetrics } from '../actions/metrics.action';
 import type { DashboardMetrics, DashboardScope, MetricsResult, SeasonOption } from '../types';
 import { CardDefinition, CARDS } from './cards';
-import DashboardCard from './DashboardCard';
+import DashboardCard, { DashboardCardProps } from './DashboardCard';
 import styles from './dashboard.module.css';
+import { useCardOrder } from './useCardOrder';
 
 const CACHE_MS = 60_000;
+const DEFAULT_ORDER = CARDS.map((card) => card.id);
 type Loader = (scope: DashboardScope) => Promise<MetricsResult>;
 
 const scopeListeners = new Set<() => void>();
@@ -60,12 +62,15 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
     [loadMetrics],
   );
 
+  const { order, draggingId, handleProps } = useCardOrder(DEFAULT_ORDER);
+
   return (
     <section className={styles.grid} aria-label="Indicadores">
-      {CARDS.map((card) => (
+      {order.map((id) => (
         <MetricCard
-          key={card.id}
-          card={card}
+          key={id}
+          card={CARDS.find((card) => card.id === id)!}
+          drag={{ id, active: draggingId === id, handleProps: handleProps(id) }}
           seasons={seasons}
           activeSeasonId={activeSeasonId}
           load={load}
@@ -84,7 +89,9 @@ function MetricCard({
   seasons,
   activeSeasonId,
   load,
+  drag,
 }: {
+  drag: DashboardCardProps['drag'];
   card: CardDefinition;
   seasons: SeasonOption[];
   activeSeasonId: number | null;
@@ -156,7 +163,7 @@ function MetricCard({
       : undefined;
 
   return (
-    <DashboardCard title={card.title} tone={card.tone} selector={selector} action={action}>
+    <DashboardCard title={card.title} tone={card.tone} selector={selector} action={action} drag={drag}>
       {scope === null ? (
         <p className={styles.notice}>
           No hay cosecha activa.{' '}

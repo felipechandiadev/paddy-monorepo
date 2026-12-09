@@ -78,7 +78,9 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
         <div className="relative w-full shrink-0 bg-white [container-type:inline-size] md:w-auto md:min-w-[320px] md:flex-1 md:shrink">
           {/* El fondo queda fijo y el contenido se desplaza sobre él */}
           <AuroraBackground />
-          <div className="relative h-full overflow-y-auto">{children}</div>
+          <div data-dashboard-scroll className="relative h-full overflow-y-auto">
+            {children}
+          </div>
         </div>
         {columns >= 1 && query && (
           <div className="w-full shrink-0 motion-safe:animate-[column-in_0.25s_ease-out] md:w-[clamp(560px,45vw,760px)]">

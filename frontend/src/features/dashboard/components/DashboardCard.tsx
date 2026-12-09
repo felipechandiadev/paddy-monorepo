@@ -1,4 +1,4 @@
-import { ReactNode, useId } from 'react';
+import { ButtonHTMLAttributes, ReactNode, useId } from 'react';
 import styles from './dashboard.module.css';
 
 export interface DashboardCardProps {
@@ -9,15 +9,22 @@ export interface DashboardCardProps {
   children: ReactNode;
   /** Si se entrega, la tarjeta completa abre el detalle. */
   action?: { label: string; onClick: () => void };
+  /** Asa para cambiar la tarjeta de lugar. */
+  drag: {
+    id: string;
+    active: boolean;
+    handleProps: ButtonHTMLAttributes<HTMLButtonElement>;
+  };
 }
 
-export default function DashboardCard({ title, tone, selector, children, action }: DashboardCardProps) {
+export default function DashboardCard({ title, tone, selector, children, action, drag }: DashboardCardProps) {
   const titleId = useId();
 
   return (
     <article
       aria-labelledby={titleId}
-      className={`${styles.card} ${styles[tone]} ${action ? styles.clickable : ''}`}
+      data-card-id={drag.id}
+      className={`${styles.card} ${styles[tone]} ${action ? styles.clickable : ''} ${drag.active ? styles.dragging : ''}`}
     >
       {/* El botón cubre la tarjeta; el selector queda encima (no se pueden anidar) */}
       {action && (
@@ -32,6 +39,17 @@ export default function DashboardCard({ title, tone, selector, children, action 
       <div className={styles.body} aria-live="polite">
         {children}
       </div>
+      <button
+        type="button"
+        className={styles.handle}
+        aria-label={`Mover ${title} (arrastra o usa las flechas)`}
+        title="Arrastra para mover"
+        {...drag.handleProps}
+      >
+        <span className="material-symbols-outlined" aria-hidden>
+          drag_indicator
+        </span>
+      </button>
     </article>
   );
 }
