@@ -6,10 +6,11 @@ import LimitsCard from '@/features/purchase-limits/components/LimitsCard';
 import {
   useOpenLimits,
   useOpenPendingReceptions,
+  useOpenProducers,
 } from '@/features/receptions/components/DashboardSlider';
 import { fetchDashboardMetrics } from '../actions/metrics.action';
 import type { DashboardMetrics, DashboardScope, MetricsResult, SeasonOption } from '../types';
-import { CardDefinition, CARDS } from './cards';
+import { CardDefinition, CARDS, FAMILY_LABEL, type CardFamily } from './cards';
 import DashboardCard, { DashboardCardProps } from './DashboardCard';
 import styles from './dashboard.module.css';
 import { useCardOrder } from './useCardOrder';
@@ -72,6 +73,15 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
   const dragFor = (id: string) => ({ id, active: draggingId === id, handleProps: handleProps(id) });
 
   return (
+    <>
+    <ul className={styles.legend} aria-label="Colores por tema">
+      {(Object.keys(FAMILY_LABEL) as CardFamily[]).map((family) => (
+        <li key={family} className={`${styles.legendItem} ${styles[family]}`}>
+          <span className={styles.dot} aria-hidden />
+          {FAMILY_LABEL[family]}
+        </li>
+      ))}
+    </ul>
     <section ref={gridRef} className={styles.grid} aria-label="Indicadores">
       {order.map((id) =>
         id === 'limits' ? (
@@ -95,6 +105,7 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
       )}
       <div ref={slotRef} className={styles.slot} aria-hidden />
     </section>
+    </>
   );
 }
 
@@ -128,6 +139,7 @@ function MetricCard({
   const [result, setResult] = useState<{ scope: DashboardScope; value: MetricsResult }>();
   const [attempt, setAttempt] = useState(0);
   const openPending = useOpenPendingReceptions();
+  const openProducers = useOpenProducers();
 
   useEffect(() => {
     if (!restored || scope === null) return;
@@ -178,10 +190,20 @@ function MetricCard({
               seasonLabel: scopeName,
             }),
         }
-      : undefined;
+      : card.id === 'producers' && data
+        ? {
+            label: `Ver detalle: ${card.value(data)} productores`,
+            onClick: () =>
+              openProducers({
+                // La lista usa la cosecha activa; la temporada se cambia en el detalle del productor
+                seasonId: activeSeasonId,
+                seasonLabel: seasons.find((season) => season.id === activeSeasonId)?.name ?? '',
+              }),
+          }
+        : undefined;
 
   return (
-    <DashboardCard title={card.title} tone={card.tone} selector={selector} action={action} drag={drag}>
+    <DashboardCard title={card.title} tone={card.tone} family={card.family} selector={selector} action={action} drag={drag}>
       {scope === null ? (
         <p className={styles.notice}>
           No hay cosecha activa.{' '}

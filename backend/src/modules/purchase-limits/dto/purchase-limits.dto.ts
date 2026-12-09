@@ -7,6 +7,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsOptional,
   IsPositive,
   Max,
   Min,
@@ -29,6 +30,21 @@ export class SetPurchaseLimitDto {
   @IsPositive()
   @Max(MAX_AMOUNT)
   clpAmount: number | null;
+}
+
+/** Tope de la temporada completa; null quita el límite. */
+export class SetSeasonTotalDto {
+  @ValidateIf((_, value) => value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(MAX_AMOUNT)
+  totalLimitKg: number | null;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(MAX_AMOUNT)
+  totalLimitClp: number | null;
 }
 
 export class UpdateSettingsDto {
@@ -81,6 +97,16 @@ export class BulkRuleDto {
 
   @apply(OptionalAmount())
   fixedKg: number | null;
+
+  @IsOptional()
+  @IsIn(['tiers', 'adjust'])
+  mode?: 'tiers' | 'adjust';
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(-90)
+  @Max(500)
+  adjustPct?: number;
 
   @IsArray()
   @ArrayMinSize(1)

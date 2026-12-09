@@ -78,4 +78,12 @@ describe('bulk-plan', () => {
     expect(clpFor(141_500, null)).toBeNull();
     expect(clpFor(null, 350)).toBeNull();
   });
+
+  it('en modo ajuste aplica el mismo porcentaje a todos, sin mirar los tramos', () => {
+    const adjust = rule({ mode: 'adjust', adjustPct: -10 });
+    expect(computeKg(10_000, adjust).kgAmount).toBe(9_000);
+    expect(computeKg(1_000_000, adjust).kgAmount).toBe(900_000);
+    expect(computeKg(1_000_000, adjust).factorPct).toBe(90);
+    expect(computeKg(10_000, rule({ mode: 'adjust', adjustPct: 5 })).kgAmount).toBe(10_500);
+  });
 });

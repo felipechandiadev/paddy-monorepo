@@ -8,6 +8,10 @@ export interface BulkRule {
   baseType: 'seasons' | 'fixed';
   baseSeasonIds: number[];
   fixedKg: number | null;
+  /** 'tiers' = factor según tramos; 'adjust' = mismo porcentaje para todos. */
+  mode?: 'tiers' | 'adjust';
+  /** Variación sobre la base en modo 'adjust': -10 deja el 90 %, 5 deja el 105 %. */
+  adjustPct?: number;
   tiers: Tier[];
   minKg: number | null;
   maxKg: number | null;
@@ -65,7 +69,8 @@ export function computeKg(baseKg: number, rule: BulkRule): Computed {
     return { kgAmount: rule.defaultKg, factorPct: null, flags };
   }
 
-  const factorPct = factorFor(baseKg, rule.tiers);
+  const factorPct =
+    rule.mode === 'adjust' ? 100 + (rule.adjustPct ?? 0) : factorFor(baseKg, rule.tiers);
   let value = (baseKg * factorPct) / 100;
   if (rule.minKg !== null && value < rule.minKg) {
     value = rule.minKg;

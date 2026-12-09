@@ -12,6 +12,7 @@ import BankAccountsSection from './BankAccountsSection';
 import ReceptionsSection from './ReceptionsSection';
 import AdvancesSection from './AdvancesSection';
 import SettlementsSection from './SettlementsSection';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 type TabType = 'info' | 'bank' | 'receptions' | 'advances' | 'settlements' | 'limit';
 
@@ -187,7 +188,7 @@ export default function ProducerDetailContent({
           <ReceptionsSection
             producerId={producer.id}
             producerName={producer.name}
-            producerRut={producer.rut}
+            producerRut={formatChileanRut(producer.rut)}
           />
         );
       case 'advances':
@@ -195,7 +196,7 @@ export default function ProducerDetailContent({
           <AdvancesSection
             producerId={producer.id}
             producerName={producer.name}
-            producerRut={producer.rut}
+            producerRut={formatChileanRut(producer.rut)}
           />
         );
       case 'settlements':
@@ -203,7 +204,7 @@ export default function ProducerDetailContent({
           <SettlementsSection
             producerId={producer.id}
             producerName={producer.name}
-            producerRut={producer.rut}
+            producerRut={formatChileanRut(producer.rut)}
           />
         );
       case 'limit':
@@ -243,7 +244,7 @@ export default function ProducerDetailContent({
                 <span className="material-symbols-outlined text-[13px] text-neutral-500" aria-hidden>
                   badge
                 </span>
-                {producer.rut}
+                {formatChileanRut(producer.rut)}
               </span>
 
               {producer.email && (

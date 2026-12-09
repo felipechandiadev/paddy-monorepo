@@ -32,9 +32,9 @@ export class ProducersService {
     return this.producersRepository.save(producer);
   }
 
-  async getAllProducers() {
+  async getAllProducers(includeInactive = false) {
     return this.producersRepository.find({
-      where: { deletedAt: IsNull(), isActive: true },
+      where: includeInactive ? { deletedAt: IsNull() } : { deletedAt: IsNull(), isActive: true },
       order: { name: 'ASC' },
     });
   }

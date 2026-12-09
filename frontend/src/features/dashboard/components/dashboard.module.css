@@ -9,10 +9,10 @@
 
 .blob {
   position: absolute;
-  width: 55%;
-  height: 65%;
+  width: 48%;
+  height: 55%;
   /* Sin filter: blur: el degradado ya es suave y el filtro frenaba las animaciones */
-  opacity: 0.3;
+  opacity: 0.17;
   animation: drift 20s ease-in-out infinite alternate;
 }
 
@@ -41,6 +41,14 @@
   bottom: -14%;
   background: radial-gradient(closest-side, rgba(190, 242, 100, 0.35), transparent);
   animation-duration: 23s;
+}
+
+/* Velo blanco: la aurora se ve más clara y deja el fondo casi blanco */
+.aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.2) 70%);
 }
 
 @keyframes drift {
@@ -78,39 +86,50 @@
 }
 
 .card {
-  --tint: rgba(255, 255, 255, 0.55);
+  --tint: rgba(255, 255, 255, 0.3);
+  --tint-hover: rgba(255, 255, 255, 0.45);
+  --accent: #6b7280;
+  --edge: #e5e7eb;
   display: flex;
   min-height: 168px;
   width: 100%;
   flex-direction: column;
   padding: 20px 22px;
   text-align: left;
-  background: var(--tint);
-  border: 1px solid #e5e7eb;
+  /* Del color del tema (arriba a la izquierda) hacia casi transparente (abajo a la derecha) */
+  background: linear-gradient(135deg, var(--tint) 0%, rgba(255, 255, 255, 0.04) 100%);
+  border: 1px solid var(--edge);
   border-radius: 20px;
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
 
-.operation {
-  --tint: rgba(236, 253, 250, 0.6);
+/* Color por tema: dorado (existencias de arroz), verde (dinero y liquidación) y azul marino (administración y registros). */
+.stock {
+  --tint: rgba(250, 204, 21, 0.3);
+  --tint-hover: rgba(250, 204, 21, 0.44);
+  --accent: #a16207;
+  --edge: rgba(202, 138, 4, 0.34);
 }
 
-.totals {
-  --tint: rgba(245, 243, 255, 0.6);
+.money {
+  --tint: rgba(52, 211, 153, 0.28);
+  --tint-hover: rgba(52, 211, 153, 0.42);
+  --accent: #047857;
+  --edge: rgba(5, 150, 105, 0.32);
+}
+
+.people {
+  --tint: rgba(79, 99, 190, 0.22);
+  --tint-hover: rgba(79, 99, 190, 0.34);
+  --accent: #1c2046;
+  --edge: rgba(28, 32, 70, 0.3);
 }
 
 .card:hover {
-  border-color: #cbd5e1;
-}
-
-.operation:hover {
-  --tint: rgba(236, 253, 250, 0.82);
-}
-
-.totals:hover {
-  --tint: rgba(245, 243, 255, 0.82);
+  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--tint-hover) 0%, rgba(255, 255, 255, 0.14) 100%);
 }
 
 .card {
@@ -229,7 +248,7 @@
   scale: 1.04;
   rotate: 1deg;
   border-color: #9ca3af;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.75);
   box-shadow: 0 16px 36px rgba(17, 24, 39, 0.18);
 }
 
@@ -248,9 +267,47 @@
 }
 
 .title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 500;
   color: #374151;
+}
+
+.title::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Leyenda de colores sobre las tarjetas */
+.legend {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 /* El valor y su texto quedan anclados al pie de la tarjeta. */

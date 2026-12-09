@@ -15,6 +15,8 @@ import type {
   LimitSettings,
   LimitStatus,
   ProducerLimit,
+  SeasonTotal,
+  TotalSuggestion,
 } from '../types';
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<ActionResult<T>> {
@@ -112,4 +114,20 @@ export async function fetchLastBulk(seasonId: number) {
 
 export async function undoBulkLimits(seasonId: number) {
   return request<{ restored: number }>(`/${Number(seasonId)}/bulk/undo`, 'POST');
+}
+
+export async function fetchSeasonTotal(seasonId: number) {
+  return request<SeasonTotal>(`/${Number(seasonId)}/total`);
+}
+
+export async function saveSeasonTotal(
+  seasonId: number,
+  totals: { totalLimitKg: number | null; totalLimitClp: number | null },
+) {
+  return request<SeasonTotal>(`/${Number(seasonId)}/total`, 'PUT', totals);
+}
+
+export async function suggestSeasonTotal(seasonId: number, baseSeasonId: number, adjustPct: number) {
+  const query = new URLSearchParams({ baseSeasonId: String(baseSeasonId), adjustPct: String(adjustPct) });
+  return request<TotalSuggestion>(`/${Number(seasonId)}/total/suggestion?${query}`);
 }

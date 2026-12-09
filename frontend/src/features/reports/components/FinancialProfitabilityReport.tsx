@@ -33,6 +33,7 @@ import {
   toInterestCalculationMode,
   toOptionalNumber,
 } from './common/reportUtils';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface FinancialProfitabilityReportProps {
   seasons: AdvanceSeasonOption[];
@@ -426,7 +427,7 @@ const FinancialProfitabilityReport: React.FC<FinancialProfitabilityReportProps> 
                 </span>
                 <span>
                   <span className="font-semibold text-neutral-500">Productor:</span>{' '}
-                  {selectedProducer ? `${selectedProducer.name} (${selectedProducer.rut})` : 'Todos'}
+                  {selectedProducer ? `${selectedProducer.name} (${formatChileanRut(selectedProducer.rut)})` : 'Todos'}
                 </span>
               </div>
             </div>

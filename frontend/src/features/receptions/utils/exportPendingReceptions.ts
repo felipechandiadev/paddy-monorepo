@@ -1,5 +1,6 @@
 import type { ReceptionListItem } from '../types/receptions.types';
 import { amountOf, formatDay, isoDay, sumAmount, sumKg } from './pendingReceptions';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 /** Genera y descarga un .xlsx con las recepciones recibidas. */
 export async function exportPendingReceptions(rows: ReceptionListItem[], seasonLabel: string) {
@@ -30,7 +31,7 @@ export async function exportPendingReceptions(rows: ReceptionListItem[], seasonL
       id: row.id,
       date: formatDay(day),
       producer: row.producer,
-      rut: row.rut,
+      rut: formatChileanRut(row.rut),
       season: row.season || seasonLabel,
       riceType: row.riceType,
       guide: row.guide,

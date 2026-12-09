@@ -3,6 +3,7 @@
 import { formatDateValue, formatDateTimeLocale } from '@/lib/date-formatter';
 import { AdvanceDetails, AdvanceProducerBankAccount } from '../types/finances.types';
 import styles from './AdvanceReceiptToPrint.module.css';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface AdvanceReceiptToPrintProps {
   advance: AdvanceDetails;
@@ -91,11 +92,11 @@ export default function AdvanceReceiptToPrint({
   const transferHolderName =
     advance.bankAccount?.holderName || advance.producer?.name || '-';
   const transferHolderRut =
-    advance.bankAccount?.holderRut || advance.producer?.rut || '-';
+    formatChileanRut(advance.bankAccount?.holderRut || advance.producer?.rut);
   const issueDateLabel = formatDateValue(advance.issueDate);
   const printDateLabel = formatDateTimeLocale(new Date());
   const producerName = advance.producer?.name || '-';
-  const producerRut = advance.producer?.rut || '-';
+  const producerRut = formatChileanRut(advance.producer?.rut);
 
   return (
     <div className={styles.sheet}>

@@ -17,6 +17,7 @@ import {
   sumKg,
 } from '../utils/pendingReceptions';
 import PendingReceptionsPrint from './PendingReceptionsPrint';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 export interface PendingReceptionsQuery {
   expectedCount: number;
@@ -361,7 +362,7 @@ export function ReceptionDetail({
   const fields: [string, string][] = [
     ['Fecha', formatDay(isoDay(reception))],
     ['Productor', reception.producer],
-    ['RUT', reception.rut || '—'],
+    ['RUT', reception.rut ? formatChileanRut(reception.rut) : '—'],
     ['Temporada', reception.season || '—'],
     ['Tipo de arroz', reception.riceType || '—'],
     ['Guía', reception.guide || '—'],

@@ -9,6 +9,9 @@ import { Producer } from '@/features/producers/types/producers.types';
 import CreateProducerDialog from '@/features/producers/components/CreateProducerDialog';
 import DeleteProducerDialog from '@/features/producers/components/DeleteProducerDialog';
 import ProducerDetailDialog from '@/features/producers/components/detail/ProducerDetailDialog';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
+import RingMeter from '@/features/purchase-limits/components/RingMeter';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
 
 interface ProducersDataGridProps {
   data: Producer[];
@@ -60,18 +63,41 @@ export default function ProducersDataGrid({ data, total, page, limit }: Producer
     setProducers(data);
   }, [data]);
 
+  // Límites de la temporada activa; se vuelven a leer al cambiar el listado
+  const limitOf = useLimitStatus([null], data);
+
   const columns: DataGridColumn[] = [
     {
       field: 'rut',
       headerName: 'RUT',
       width: 130,
       sortable: true,
+      renderCell: ({ value }: { value: string }) => formatChileanRut(value),
     },
     {
       field: 'name',
       headerName: 'Nombre',
       flex: 1,
       sortable: true,
+    },
+    {
+      field: 'purchaseLimit',
+      headerName: 'Límite de compra',
+      width: 230,
+      sortable: false,
+      filterable: false,
+      renderCell: ({ row }: { row: Producer }) => {
+        const status = limitOf(Number(row.id));
+        if (!status || (!status.kg && !status.clp)) {
+          return <span className="text-sm text-gray-400">Sin límite</span>;
+        }
+        return (
+          <span className="flex items-center gap-4">
+            <RingMeter meter={status.kg} kind="kg" />
+            <RingMeter meter={status.clp} kind="clp" />
+          </span>
+        );
+      },
     },
     {
       field: 'email',

@@ -8,6 +8,7 @@ import {
   ReceptionTemplateConfig,
 } from '../types/receptions.types';
 import styles from './ReceptionToPrint.module.css';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface ReceptionToPrintProps {
   reception: PrintableReception;
@@ -376,7 +377,7 @@ export const ReceptionToPrint: React.FC<ReceptionToPrintProps> = ({
           </div>
           <div className={styles.inlineInfo}>
             <span className={styles.inlineLabel}>RUT:</span>
-            <span className={styles.inlineValue}>{reception.rut || '-'}</span>
+            <span className={styles.inlineValue}>{reception.rut ? formatChileanRut(reception.rut) : '-'}</span>
           </div>
           {producerAddress && (
             <div className={styles.inlineInfo}>

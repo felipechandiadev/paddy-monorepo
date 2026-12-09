@@ -6,6 +6,7 @@ import { TextField } from '@/shared/components/ui/TextField/TextField';
 import { formatQuantity } from '../format';
 import type { BulkFlag, BulkRow } from '../types';
 import LimitInput from './LimitInput';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 export interface PreviewEdit {
   /** Kilos escritos a mano; sustituyen al calculado. */
@@ -76,7 +77,7 @@ export default function BulkPreviewTable({ rows, edits, referencePrice, onEdit }
 
       <div className="max-h-[42vh] overflow-auto rounded-lg border border-gray-200">
         <table className="w-full text-left text-sm">
-          <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500">
+          <thead className="sticky top-0 z-20 bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
               <th className="px-3 py-2">Productor</th>
               <th className="px-3 py-2 text-right">Base</th>
@@ -100,7 +101,7 @@ export default function BulkPreviewTable({ rows, edits, referencePrice, onEdit }
                 >
                   <td className="px-3 py-2">
                     <span className="block font-medium">{row.name}</span>
-                    <span className="text-xs">{row.rut}</span>
+                    <span className="text-xs">{formatChileanRut(row.rut)}</span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right">
                     {row.baseKg > 0 ? formatQuantity(row.baseKg, 'kg') : '—'}

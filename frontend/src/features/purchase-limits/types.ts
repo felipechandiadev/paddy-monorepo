@@ -37,6 +37,27 @@ export interface LimitRow extends StatusRow {
   historicAmount: number;
 }
 
+export interface SeasonTotal {
+  seasonId: number;
+  settings: LimitSettings;
+  usedKg: number;
+  usedAmount: number;
+  /** Suma de los límites ya asignados a productores. */
+  assignedKg: number;
+  assignedClp: number;
+  kg: Meter | null;
+  clp: Meter | null;
+}
+
+export interface TotalSuggestion {
+  baseSeasonId: number;
+  adjustPct: number;
+  baseKg: number;
+  baseAmount: number;
+  suggestedKg: number | null;
+  suggestedClp: number | null;
+}
+
 export interface LimitOverview {
   seasonId: number;
   settings: LimitSettings;
@@ -46,6 +67,7 @@ export interface LimitOverview {
 export interface LimitStatus {
   seasonId: number | null;
   settings: LimitSettings;
+  total: SeasonTotal | null;
   rows: StatusRow[];
 }
 
@@ -78,6 +100,9 @@ export interface BulkRule {
   baseType: 'seasons' | 'fixed';
   baseSeasonIds: number[];
   fixedKg: number | null;
+  mode: 'tiers' | 'adjust';
+  /** Variación sobre la base en modo 'adjust' (-10 = 10% menos). */
+  adjustPct: number;
   tiers: BulkTier[];
   minKg: number | null;
   maxKg: number | null;

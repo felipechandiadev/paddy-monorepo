@@ -10,6 +10,10 @@ import {
   useState,
 } from 'react';
 import AuroraBackground from '@/features/dashboard/components/AuroraBackground';
+import ProducerPanelDetail from '@/features/producers/components/panel/ProducerPanelDetail';
+import ProducersPanel, { ProducersPanelQuery } from '@/features/producers/components/panel/ProducersPanel';
+import type { Producer } from '@/features/producers/types/producers.types';
+import LimitDetailPanel, { LimitDetailQuery } from '@/features/purchase-limits/components/LimitDetailPanel';
 import LimitsPanel, { LimitsQuery } from '@/features/purchase-limits/components/LimitsPanel';
 import type { ReceptionListItem } from '../types/receptions.types';
 import {
@@ -25,6 +29,10 @@ export const useOpenPendingReceptions = () => useContext(OpenPendingContext);
 const OpenLimitsContext = createContext<(query: LimitsQuery) => void>(() => {});
 
 export const useOpenLimits = () => useContext(OpenLimitsContext);
+
+const OpenProducersContext = createContext<(query: ProducersPanelQuery) => void>(() => {});
+
+export const useOpenProducers = () => useContext(OpenProducersContext);
 
 const DURATION_MS = 350;
 const LIST_WIDTH = 'md:w-[clamp(560px,45vw,760px)]';
@@ -57,6 +65,11 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<ReceptionListItem | null>(null);
   /** Si hay consulta de límites, la columna muestra límites en vez de recepciones. */
   const [limits, setLimits] = useState<LimitsQuery | null>(null);
+  /** Productor elegido en la columna de límites; abre la columna de detalle. */
+  const [limitDetail, setLimitDetail] = useState<LimitDetailQuery | null>(null);
+  /** Si hay consulta de productores, la columna muestra el listado de productores. */
+  const [producers, setProducers] = useState<ProducersPanelQuery | null>(null);
+  const [producerSel, setProducerSel] = useState<Producer | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -71,6 +84,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       cancelClose();
       setQuery(next);
       setLimits(null);
+      setProducers(null);
       setSelected(null);
       setOpenCount((count) => count + 1); // recarga la lista en cada apertura
       setColumns(1);
@@ -83,7 +97,24 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       cancelClose();
       setLimits(next);
       setQuery(null);
+      setProducers(null);
       setSelected(null);
+      setLimitDetail(null);
+      setOpenCount((count) => count + 1);
+      setColumns(1);
+    },
+    [cancelClose],
+  );
+
+  const openProducers = useCallback(
+    (next: ProducersPanelQuery) => {
+      cancelClose();
+      setProducers(next);
+      setQuery(null);
+      setLimits(null);
+      setSelected(null);
+      setLimitDetail(null);
+      setProducerSel(null);
       setOpenCount((count) => count + 1);
       setColumns(1);
     },
@@ -125,6 +156,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
   return (
     <OpenPendingContext.Provider value={open}>
     <OpenLimitsContext.Provider value={openLimits}>
+    <OpenProducersContext.Provider value={openProducers}>
       <div ref={containerRef} className="flex h-full overflow-x-auto overflow-y-hidden print:h-auto">
         {/* Se angosta al abrir columnas; sus tarjetas se reacomodan hacia abajo */}
         <div className="relative w-full shrink-0 bg-white [container-type:inline-size] md:w-auto md:min-w-[320px] md:flex-1 md:shrink">
@@ -136,7 +168,38 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
         </div>
         {columns >= 1 && limits && (
           <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
-            <LimitsPanel key={openCount} {...limits} onClose={() => closeTo(0)} />
+            <LimitsPanel
+              key={openCount}
+              {...limits}
+              selectedId={columns === 2 ? limitDetail?.producerId : undefined}
+              onSelect={(row) => {
+                cancelClose();
+                setLimitDetail({
+                  seasonId: limits.seasonId,
+                  seasonLabel: limits.seasonLabel,
+                  producerId: row.producerId,
+                  name: row.name,
+                  rut: row.rut,
+                });
+                setColumns(2);
+              }}
+              onClose={() => closeTo(0)}
+            />
+          </Column>
+        )}
+        {columns >= 1 && producers && (
+          <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
+            <ProducersPanel
+              key={openCount}
+              {...producers}
+              selectedId={columns === 2 ? Number(producerSel?.id) : undefined}
+              onSelect={(producer) => {
+                cancelClose();
+                setProducerSel(producer);
+                setColumns(2);
+              }}
+              onClose={() => closeTo(0)}
+            />
           </Column>
         )}
         {columns >= 1 && query && (
@@ -154,12 +217,28 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
             />
           </Column>
         )}
+        {columns === 2 && limits && limitDetail && (
+          <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
+            <LimitDetailPanel key={limitDetail.producerId} {...limitDetail} onClose={() => closeTo(1)} />
+          </Column>
+        )}
+        {columns === 2 && producers && producerSel && (
+          <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
+            <ProducerPanelDetail
+              key={producerSel.id}
+              producer={producerSel}
+              defaultSeasonId={producers.seasonId}
+              onClose={() => closeTo(1)}
+            />
+          </Column>
+        )}
         {columns === 2 && selected && (
           <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
             <ReceptionDetail reception={selected} onClose={() => closeTo(1)} />
           </Column>
         )}
       </div>
+    </OpenProducersContext.Provider>
     </OpenLimitsContext.Provider>
     </OpenPendingContext.Provider>
   );

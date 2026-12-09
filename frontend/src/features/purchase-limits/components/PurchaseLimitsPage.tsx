@@ -4,26 +4,27 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePermissions } from '@/providers/PermissionsProvider';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { Button } from '@/shared/components/ui/Button/Button';
-import IconButton from '@/shared/components/ui/IconButton/IconButton';
+import Dialog from '@/shared/components/ui/Dialog/Dialog';
 import Select from '@/shared/components/ui/Select/Select';
-import Switch from '@/shared/components/ui/Switch/Switch';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
 import {
   copyPurchaseLimits,
   fetchLastBulk,
   fetchLimitOverview,
+  fetchSeasonTotal,
   removePurchaseLimit,
   saveLimitSettings,
   savePurchaseLimit,
   undoBulkLimits,
 } from '../actions/limits.action';
 import { notifyLimitsChanged } from '../events';
-import { formatPercent, formatQuantity } from '../format';
-import type { BulkLastBatch, LimitAmounts, LimitOverview, LimitRow, LimitSettings } from '../types';
+import type { BulkLastBatch, LimitOverview, LimitSettings, SeasonTotal } from '../types';
+import ActionsMenu from './ActionsMenu';
 import BulkAssignDialog from './BulkAssignDialog';
-import LimitInput from './LimitInput';
-import TrafficLight, { LEVEL_COLOR } from './TrafficLight';
-import { useLimitDraft } from './useLimitDraft';
+import LimitsSummary from './LimitsSummary';
+import LimitsTable from './LimitsTable';
+import SeasonTotalSection from './SeasonTotalSection';
+import { LEVEL_COLOR } from './TrafficLight';
 
 export interface SeasonChoice {
   id: number;
@@ -31,27 +32,28 @@ export interface SeasonChoice {
   isActive?: boolean;
 }
 
+type Panel = 'bulk' | 'total' | 'rules' | 'copy' | null;
+
 export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[] }) {
   const { isAdmin } = usePermissions();
   const [seasonId, setSeasonId] = useState(
     () => (seasons.find((season) => season.isActive) ?? seasons[0])?.id ?? 0,
   );
   const [overview, setOverview] = useState<LimitOverview | null>(null);
+  const [total, setTotal] = useState<SeasonTotal | null>(null);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
-  const [search, setSearch] = useState('');
-  const [onlyLimited, setOnlyLimited] = useState(false);
-  const [showHistoric, setShowHistoric] = useState(false);
   const [version, setVersion] = useState(0);
-  const [showBulk, setShowBulk] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
   const [lastBulk, setLastBulk] = useState<BulkLastBatch | null>(null);
 
   useEffect(() => {
     if (!seasonId) return;
     let cancelled = false;
-    void fetchLimitOverview(seasonId).then((response) => {
+    void Promise.all([fetchLimitOverview(seasonId), fetchSeasonTotal(seasonId)]).then(([limits, totals]) => {
       if (cancelled) return;
-      if (response.success) setOverview(response.data);
-      else setMessage({ error: true, text: response.error });
+      if (limits.success) setOverview(limits.data);
+      else setMessage({ error: true, text: limits.error });
+      setTotal(totals.success ? totals.data : null);
     });
     return () => {
       cancelled = true;
@@ -69,6 +71,11 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
     };
   }, [seasonId, isAdmin, version]);
 
+  const refresh = useCallback(() => {
+    setVersion((current) => current + 1);
+    notifyLimitsChanged();
+  }, []);
+
   /** Ejecuta un cambio, muestra el resultado y vuelve a leer la tabla. */
   const run = useCallback(
     async (change: Promise<{ success: boolean; error?: string }>, done: string) => {
@@ -79,12 +86,9 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
           ? { error: false, text: done }
           : { error: true, text: response.error ?? 'No se pudo guardar' },
       );
-      if (response.success) {
-        setVersion((current) => current + 1);
-        notifyLimitsChanged();
-      }
+      if (response.success) refresh();
     },
-    [],
+    [refresh],
   );
 
   if (seasons.length === 0) {
@@ -92,18 +96,14 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
   }
 
   const current = overview?.seasonId === seasonId ? overview : null;
-  const term = search.trim().toLowerCase();
-  const rows = (current?.rows ?? []).filter(
-    (row) =>
-      (!onlyLimited || row.kg || row.clp) &&
-      (!term || `${row.name} ${row.rut}`.toLowerCase().includes(term)),
-  );
-  const limited = current?.rows.filter((row) => row.kg || row.clp).length ?? 0;
+  const currentTotal = total?.seasonId === seasonId ? total : null;
+  const baseSeasons = seasons.filter((season) => season.id !== seasonId);
+  const seasonName = seasons.find((season) => season.id === seasonId)?.name ?? '';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-6">
-        <div className="w-64">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="w-72">
           <Select
             label="Temporada"
             options={seasons.map((season) => ({ id: season.id, label: season.name }))}
@@ -116,310 +116,192 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
           />
         </div>
         {isAdmin && (
-          <Button type="button" onClick={() => setShowBulk(true)}>
-            Asignar a todos
-          </Button>
-        )}
-        {isAdmin && lastBulk && (
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={() => {
-              if (window.confirm(`¿Deshacer la última asignación masiva (${lastBulk.count} productores)?`)) {
-                void run(undoBulkLimits(seasonId), 'Asignación masiva deshecha');
-              }
-            }}
-          >
-            Deshacer última asignación
-          </Button>
-        )}
-        {isAdmin && seasons.length > 1 && (
-          <CopyForm
-            key={seasonId}
-            seasons={seasons.filter((season) => season.id !== seasonId)}
-            onCopy={async (fromSeasonId) => {
-              setMessage(null);
-              const response = await copyPurchaseLimits(seasonId, fromSeasonId);
-              if (!response.success) {
-                setMessage({ error: true, text: response.error });
-                return;
-              }
-              setMessage({ error: false, text: `Límites copiados: ${response.data.copied}` });
-              setVersion((value) => value + 1);
-              notifyLimitsChanged();
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={() => setPanel('total')}>
+              Definir límite total
+            </Button>
+            <ActionsMenu
+              label="Acciones masivas"
+              actions={[
+                {
+                  label: 'Asignar a todos',
+                  description: 'Calcula un límite por productor desde una base y lo revisas antes de aplicar.',
+                  onSelect: () => setPanel('bulk'),
+                },
+                {
+                  label: 'Copiar límites de otra temporada',
+                  description: 'Trae los límites tal como estaban.',
+                  disabled: baseSeasons.length === 0,
+                  onSelect: () => setPanel('copy'),
+                },
+                {
+                  label: 'Deshacer última asignación',
+                  description: lastBulk
+                    ? `Revierte la asignación masiva de ${lastBulk.count} productores.`
+                    : 'No hay una asignación masiva para deshacer.',
+                  disabled: !lastBulk,
+                  onSelect: () => {
+                    if (lastBulk && window.confirm(`¿Deshacer la última asignación masiva (${lastBulk.count} productores)?`)) {
+                      void run(undoBulkLimits(seasonId), 'Asignación masiva deshecha');
+                    }
+                  },
+                },
+              ]}
+            />
+          </div>
         )}
       </div>
 
-      {showBulk && (
+      {message && <Alert variant={message.error ? 'error' : 'success'}>{message.text}</Alert>}
+
+      <LimitsSummary
+        total={currentTotal}
+        rows={current?.rows ?? []}
+        settings={current?.settings ?? { warningPct: 60, dangerPct: 85 }}
+        isAdmin={isAdmin}
+        onEditTotal={() => setPanel('total')}
+        onEditRules={() => setPanel('rules')}
+      />
+
+      <LimitsTable
+        rows={current?.rows ?? null}
+        isAdmin={isAdmin}
+        onSave={(row, amounts) =>
+          run(savePurchaseLimit(seasonId, row.producerId, amounts), `Límites de ${row.name} guardados`)
+        }
+        onRemove={(row) => run(removePurchaseLimit(seasonId, row.producerId), `Límites de ${row.name} quitados`)}
+      />
+
+      {panel === 'bulk' && (
         <BulkAssignDialog
           seasonId={seasonId}
-          seasonName={seasons.find((season) => season.id === seasonId)?.name ?? ''}
-          baseSeasons={seasons.filter((season) => season.id !== seasonId)}
-          onClose={() => setShowBulk(false)}
+          seasonName={seasonName}
+          baseSeasons={baseSeasons}
+          onClose={() => setPanel(null)}
           onApplied={(applied) => {
-            setShowBulk(false);
+            setPanel(null);
             setMessage({ error: false, text: `Límites asignados: ${applied}` });
-            setVersion((value) => value + 1);
-            notifyLimitsChanged();
+            refresh();
           }}
         />
       )}
 
-      {isAdmin && current && (
-        <SettingsForm
-          key={`${current.settings.warningPct}-${current.settings.dangerPct}`}
-          settings={current.settings}
-          onSave={(settings) => run(saveLimitSettings(settings), 'Semáforo actualizado')}
+      <Dialog open={panel === 'total'} onClose={() => setPanel(null)} title="Límite total de la temporada" size="lg" hideActions showCloseButton>
+        <SeasonTotalSection
+          seasonId={seasonId}
+          baseSeasons={baseSeasons}
+          isAdmin={isAdmin}
+          version={version}
+          onSaved={() => setVersion((value) => value + 1)}
         />
-      )}
+      </Dialog>
 
-      {message && <Alert variant={message.error ? 'error' : 'success'}>{message.text}</Alert>}
-
-      <section className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex flex-wrap items-center gap-6 border-b border-gray-200 p-4">
-          <div className="min-w-64 flex-1">
-            <TextField
-              label="Buscar productor o RUT"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              startIcon="search"
-            />
-          </div>
-          <Switch label={`Solo con límite (${limited})`} labelPosition="right" checked={onlyLimited} onChange={setOnlyLimited} />
-          <Switch label="Mostrar histórico" labelPosition="right" checked={showHistoric} onChange={setShowHistoric} />
-        </div>
-
-        {!current ? (
-          <p className="p-6 text-center text-sm text-gray-500">Cargando productores…</p>
-        ) : rows.length === 0 ? (
-          <p className="p-6 text-center text-sm text-gray-500">No hay productores para mostrar.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-gray-200 text-xs uppercase text-gray-500">
-                <tr>
-                  <th className="px-4 py-2">Productor</th>
-                  <th className="px-3 py-2 text-right">Entregado</th>
-                  {showHistoric && <th className="px-3 py-2 text-right">Histórico</th>}
-                  <th className="px-3 py-2">Límite en kilos</th>
-                  <th className="px-3 py-2">Límite en pesos (sin IVA)</th>
-                  <th className="px-4 py-2">Uso</th>
-                  {isAdmin && <th className="px-4 py-2" />}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <ProducerRow
-                    key={`${seasonId}-${row.producerId}-${row.kg?.limit}-${row.clp?.limit}`}
-                    row={row}
-                    editable={isAdmin}
-                    showHistoric={showHistoric}
-                    onSave={(amounts) =>
-                      run(
-                        savePurchaseLimit(seasonId, row.producerId, amounts),
-                        `Límites de ${row.name} guardados`,
-                      )
-                    }
-                    onRemove={() =>
-                      run(
-                        removePurchaseLimit(seasonId, row.producerId),
-                        `Límites de ${row.name} quitados`,
-                      )
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <Dialog open={panel === 'rules'} onClose={() => setPanel(null)} title="Reglas del semáforo" size="md" hideActions showCloseButton>
+        {current && (
+          <RulesForm
+            key={`${current.settings.warningPct}-${current.settings.dangerPct}`}
+            settings={current.settings}
+            onSave={async (settings) => {
+              setPanel(null);
+              await run(saveLimitSettings(settings), 'Semáforo actualizado');
+            }}
+          />
         )}
-      </section>
+      </Dialog>
+
+      <Dialog open={panel === 'copy'} onClose={() => setPanel(null)} title="Copiar límites de otra temporada" size="sm" hideActions showCloseButton>
+        <CopyForm
+          key={seasonId}
+          seasons={baseSeasons}
+          onCopy={async (fromSeasonId) => {
+            const response = await copyPurchaseLimits(seasonId, fromSeasonId);
+            setPanel(null);
+            if (!response.success) return setMessage({ error: true, text: response.error });
+            setMessage({ error: false, text: `Límites copiados: ${response.data.copied}` });
+            refresh();
+          }}
+        />
+      </Dialog>
     </div>
   );
 }
 
-function ProducerRow({
-  row,
-  editable,
-  showHistoric,
-  onSave,
-  onRemove,
-}: {
-  row: LimitRow;
-  editable: boolean;
-  showHistoric: boolean;
-  onSave: (amounts: LimitAmounts) => Promise<void>;
-  onRemove: () => Promise<void>;
-}) {
-  const draft = useLimitDraft(row);
-  const [busy, setBusy] = useState(false);
-
-  const apply = async (change: () => Promise<void>) => {
-    setBusy(true);
-    await change();
-    setBusy(false);
-  };
-  const save = () => {
-    if (draft.changed && !busy) void apply(() => onSave(draft.amounts));
-  };
-
-  const quantities = (kg: number, amount: number) => (
-    <>
-      <span className="block">{formatQuantity(kg, 'kg')}</span>
-      <span className="block text-gray-500">{formatQuantity(amount, 'clp')}</span>
-    </>
-  );
-
-  const field = (kind: 'kg' | 'clp') => {
-    const meter = row[kind];
-    if (!editable) return meter ? formatQuantity(meter.limit, kind) : 'Sin límite';
-    return (
-      <form
-        className="w-40"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-      >
-        <LimitInput
-          compact
-          label={kind === 'kg' ? 'Kilos' : 'Pesos'}
-          digits={kind === 'kg' ? draft.kgDigits : draft.clpDigits}
-          onChange={kind === 'kg' ? draft.setKg : draft.setClp}
-          disabled={busy}
-          data-test-id={`row-${kind}-${row.producerId}`}
-        />
-      </form>
-    );
-  };
-
-  return (
-    <tr className="border-b border-gray-100">
-      <td className="px-4 py-2">
-        <span className="block font-medium">{row.name}</span>
-        <span className="text-xs text-gray-500">{row.rut}</span>
-      </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right">{quantities(row.usedKg, row.usedAmount)}</td>
-      {showHistoric && (
-        <td className="whitespace-nowrap px-3 py-2 text-right">
-          {quantities(row.historicKg, row.historicAmount)}
-        </td>
-      )}
-      <td className="px-3 py-2">{field('kg')}</td>
-      <td className="px-3 py-2">{field('clp')}</td>
-      <td className="whitespace-nowrap px-4 py-2">
-        {(row.kg || row.clp) && (
-          <span className="flex items-center gap-2">
-            <TrafficLight kg={row.kg} clp={row.clp} />
-            <span className="text-xs">
-              {row.kg ? formatPercent(row.kg.percent) : '—'} · {row.clp ? formatPercent(row.clp.percent) : '—'}
-            </span>
-          </span>
-        )}
-      </td>
-      {editable && (
-        <td className="px-4 py-2">
-          <div className="flex items-center gap-1">
-            <Button type="button" size="sm" disabled={!draft.changed || busy} onClick={save}>
-              Guardar
-            </Button>
-            {(row.kg || row.clp) && (
-              <IconButton
-                icon="delete"
-                variant="text"
-                disabled={busy}
-                onClick={() => void apply(onRemove)}
-                ariaLabel={`Quitar límites de ${row.name}`}
-              />
-            )}
-          </div>
-        </td>
-      )}
-    </tr>
-  );
-}
-
-function SettingsForm({
-  settings,
-  onSave,
-}: {
-  settings: LimitSettings;
-  onSave: (settings: LimitSettings) => void;
-}) {
+function RulesForm({ settings, onSave }: { settings: LimitSettings; onSave: (settings: LimitSettings) => Promise<void> }) {
   const [warningPct, setWarning] = useState(String(settings.warningPct));
   const [dangerPct, setDanger] = useState(String(settings.dangerPct));
+  const [busy, setBusy] = useState(false);
   const digits = (value: string) => value.replace(/\D/g, '').slice(0, 3);
+  const warning = Number(warningPct);
+  const danger = Number(dangerPct);
+  const valid = warning > 0 && danger > warning && danger <= 100;
 
-  const legend = [
-    ['ok', `Menos de ${settings.warningPct}%`],
-    ['warning', `${settings.warningPct}% a menos de ${settings.dangerPct}%`],
-    ['danger', `${settings.dangerPct}% a 100%`],
-    ['exceeded', 'Sobre 100%'],
+  const preview = [
+    ['ok', `Verde: menos de ${warning || '…'}%`],
+    ['warning', `Amarillo: de ${warning || '…'}% a menos de ${danger || '…'}%`],
+    ['danger', `Naranja: de ${danger || '…'}% a 100%`],
+    ['exceeded', 'Rojo: sobre 100%'],
   ] as const;
 
   return (
     <form
-      className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 text-sm"
-      onSubmit={(event) => {
+      className="space-y-4"
+      onSubmit={async (event) => {
         event.preventDefault();
-        onSave({ warningPct: Number(warningPct), dangerPct: Number(dangerPct) });
+        if (!valid) return;
+        setBusy(true);
+        await onSave({ warningPct: warning, dangerPct: danger });
+        setBusy(false);
       }}
     >
-      <div className="w-40">
+      <div className="flex gap-4">
         <TextField label="Amarillo desde (%)" value={warningPct} onChange={(e) => setWarning(digits(e.target.value))} inputMode="numeric" required />
-      </div>
-      <div className="w-40">
         <TextField label="Naranja desde (%)" value={dangerPct} onChange={(e) => setDanger(digits(e.target.value))} inputMode="numeric" required />
       </div>
-      <Button type="submit">Guardar semáforo</Button>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-600">
-        {legend.map(([level, text]) => (
-          <span key={level} className="flex items-center gap-1">
+      <ul className="space-y-1 text-sm text-gray-700">
+        {preview.map(([level, text]) => (
+          <li key={level} className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full" style={{ backgroundColor: LEVEL_COLOR[level] }} aria-hidden />
             {text}
-          </span>
+          </li>
         ))}
-        <span>Círculo: izquierda kilos, derecha pesos.</span>
+      </ul>
+      {!valid && <p className="text-xs text-red-600">El naranja debe ser mayor que el amarillo y no pasar de 100.</p>}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={!valid} loading={busy}>
+          Guardar reglas
+        </Button>
       </div>
     </form>
   );
 }
 
-function CopyForm({
-  seasons,
-  onCopy,
-}: {
-  seasons: SeasonChoice[];
-  onCopy: (fromSeasonId: number) => Promise<void>;
-}) {
+function CopyForm({ seasons, onCopy }: { seasons: SeasonChoice[]; onCopy: (fromSeasonId: number) => Promise<void> }) {
   const [from, setFrom] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="w-64">
-        <Select
-          label="Copiar límites desde"
-          options={seasons.map((season) => ({ id: season.id, label: season.name }))}
-          value={from}
-          onChange={(value) => setFrom(value === null ? null : Number(value))}
-        />
+    <div className="space-y-4">
+      <Select
+        label="Copiar desde"
+        options={seasons.map((season) => ({ id: season.id, label: season.name }))}
+        value={from}
+        onChange={(value) => setFrom(value === null ? null : Number(value))}
+      />
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          disabled={!from}
+          loading={busy}
+          onClick={async () => {
+            if (!from) return;
+            setBusy(true);
+            await onCopy(from);
+            setBusy(false);
+          }}
+        >
+          Copiar límites
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="outlined"
-        disabled={!from}
-        loading={busy}
-        onClick={async () => {
-          if (!from) return;
-          setBusy(true);
-          await onCopy(from);
-          setBusy(false);
-        }}
-      >
-        Copiar
-      </Button>
     </div>
   );
 }

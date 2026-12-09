@@ -31,6 +31,7 @@ import {
   PaymentBankOption,
 } from '../types/finances.types';
 import type { Producer as ProducerRecord } from '@/features/producers/types/producers.types';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface NewAdvanceDialogProps {
   open: boolean;
@@ -648,7 +649,7 @@ export default function NewAdvanceDialog({
                     getOptionLabel={(option) =>
                       isCreateProducerOption(option)
                         ? `+ Nuevo productor "${option.query}"`
-                        : `${option.name} · ${option.rut}`
+                        : `${option.name} · ${formatChileanRut(option.rut)}`
                     }
                     getOptionValue={(option) => option.id}
                     filterOption={(option, inputValue) => {
@@ -847,7 +848,7 @@ export default function NewAdvanceDialog({
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-neutral-500">RUT productor</span>
                   <span className="text-right font-medium text-neutral-900">
-                    {selectedProducer?.rut || '-'}
+                    {formatChileanRut(selectedProducer?.rut)}
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-3">
@@ -906,7 +907,7 @@ export default function NewAdvanceDialog({
                         <div className="flex items-start justify-between gap-3">
                           <span className="text-neutral-500">RUT titular</span>
                           <span className="text-right font-medium text-neutral-900">
-                            {selectedBankAccount?.holderRut || selectedProducer?.rut || '-'}
+                            {formatChileanRut(selectedBankAccount?.holderRut || selectedProducer?.rut)}
                           </span>
                         </div>
                       </>

@@ -57,13 +57,15 @@ export class BulkLimitsService {
     if (rule.baseSeasonIds.includes(seasonId)) {
       throw new BadRequestException('La base no puede ser la misma temporada que se está asignando');
     }
-    const open = rule.tiers.filter((tier) => tier.upToKg === null);
-    if (open.length !== 1) {
-      throw new BadRequestException('Debe haber exactamente un tramo sin tope (el último)');
-    }
-    const caps = rule.tiers.map((tier) => tier.upToKg).filter((cap) => cap !== null);
-    if (new Set(caps).size !== caps.length) {
-      throw new BadRequestException('Dos tramos tienen el mismo tope');
+    if (rule.mode !== 'adjust') {
+      const open = rule.tiers.filter((tier) => tier.upToKg === null);
+      if (open.length !== 1) {
+        throw new BadRequestException('Debe haber exactamente un tramo sin tope (el último)');
+      }
+      const caps = rule.tiers.map((tier) => tier.upToKg).filter((cap) => cap !== null);
+      if (new Set(caps).size !== caps.length) {
+        throw new BadRequestException('Dos tramos tienen el mismo tope');
+      }
     }
     if (rule.minKg !== null && rule.maxKg !== null && rule.minKg > rule.maxKg) {
       throw new BadRequestException('El mínimo no puede ser mayor que el máximo');

@@ -6,6 +6,7 @@ import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
 import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
 import IconButton from '@/shared/components/ui/IconButton/IconButton';
 import { Producer } from '../types/producers.types';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface ProducersDataGridProps {
   producers: Producer[];
@@ -51,7 +52,7 @@ export default function ProducersDataGrid({
           <tbody className="divide-y divide-gray-200">
             {producers.map((producer) => (
               <tr key={producer.id} className="hover:bg-gray-50 transition">
-                <td className="px-6 py-3 text-gray-700">{producer.rut}</td>
+                <td className="px-6 py-3 text-gray-700">{formatChileanRut(producer.rut)}</td>
                 <td className="px-6 py-3 text-gray-900 font-medium">
                   <span className="flex items-center gap-2">
                     <TrafficLight

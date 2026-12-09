@@ -22,6 +22,7 @@ import {
   BulkRuleDto,
   CopyLimitsDto,
   SetPurchaseLimitDto,
+  SetSeasonTotalDto,
   UpdateSettingsDto,
 } from '../dto/purchase-limits.dto';
 
@@ -112,6 +113,34 @@ export class PurchaseLimitsController {
   @Roles(RoleEnum.ADMIN)
   bulkUndo(@Param('seasonId', ParseIntPipe) seasonId: number) {
     return this.bulk.undoLast(seasonId);
+  }
+
+  @Get(':seasonId/total')
+  getTotal(@Param('seasonId', ParseIntPipe) seasonId: number) {
+    return this.service.getSeasonTotal(seasonId);
+  }
+
+  @Put(':seasonId/total')
+  @Roles(RoleEnum.ADMIN)
+  setTotal(@Param('seasonId', ParseIntPipe) seasonId: number, @Body() dto: SetSeasonTotalDto) {
+    return this.service.setSeasonTotal(seasonId, dto);
+  }
+
+  @Get(':seasonId/total/suggestion')
+  suggestTotal(
+    @Param('seasonId', ParseIntPipe) seasonId: number,
+    @Query('baseSeasonId') baseSeasonId?: string,
+    @Query('adjustPct') adjustPct?: string,
+  ) {
+    const adjust = adjustPct === undefined || adjustPct === '' ? 0 : Number(adjustPct);
+    if (!Number.isFinite(adjust) || adjust < -90 || adjust > 500) {
+      throw new BadRequestException('El ajuste no es válido');
+    }
+    return this.service.suggestSeasonTotal(
+      seasonId,
+      toNumber(baseSeasonId, 'baseSeasonId', true)!,
+      adjust,
+    );
   }
 
   @Get(':seasonId/:producerId')

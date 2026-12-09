@@ -7,7 +7,7 @@ import styles from '@/features/dashboard/components/dashboard.module.css';
 import type { SeasonOption } from '@/features/dashboard/types';
 import { fetchLimitStatus } from '../actions/limits.action';
 import { subscribeToLimits } from '../events';
-import { worstMeter } from '../format';
+import { describeMeters, worstMeter } from '../format';
 import type { ActionResult, LimitStatus } from '../types';
 import type { LimitsQuery } from './LimitsPanel';
 import { LEVEL_COLOR } from './TrafficLight';
@@ -71,6 +71,7 @@ export default function LimitsCard({ seasons, activeSeasonId, drag, onOpen }: Pr
     <DashboardCard
       title="Límites de compra"
       tone="operation"
+      family="people"
       drag={drag}
       action={
         data && data.rows.length > 0 && seasonId !== null
@@ -129,7 +130,7 @@ export default function LimitsCard({ seasons, activeSeasonId, drag, onOpen }: Pr
             Reintentar
           </button>
         </p>
-      ) : current.data.rows.length === 0 ? (
+      ) : current.data.rows.length === 0 && !current.data.total?.kg && !current.data.total?.clp ? (
         <>
           <span className={styles.value}>Sin límites</span>
           <span className={styles.supporting}>{seasonName}</span>
@@ -145,6 +146,16 @@ export default function LimitsCard({ seasons, activeSeasonId, drag, onOpen }: Pr
               ? 'de 1 productor con límite'
               : `de ${current.data.rows.length} productores con límite`}
           </span>
+          {current.data.total && (current.data.total.kg || current.data.total.clp) && (
+            <span className={`${styles.supporting} flex flex-wrap items-center gap-x-2`}>
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: LEVEL_COLOR[(worstMeter(current.data.total) ?? { level: 'ok' as const }).level] }}
+                aria-hidden
+              />
+              Total temporada: {describeMeters(current.data.total)}
+            </span>
+          )}
         </>
       )}
     </DashboardCard>

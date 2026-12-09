@@ -7,7 +7,7 @@ import { Producer } from '@modules/producers/domain/producer.entity';
 import { ReceptionStatusEnum } from '@shared/enums';
 import { PurchaseLimit, PurchaseLimitSettings } from '../domain/purchase-limit.entity';
 import { levelFor, percentOf, Thresholds } from '../domain/traffic-light';
-import { SetPurchaseLimitDto, UpdateSettingsDto } from '../dto/purchase-limits.dto';
+import { SetPurchaseLimitDto, SetSeasonTotalDto, UpdateSettingsDto } from '../dto/purchase-limits.dto';
 
 const DEFAULT_SETTINGS = { id: 1, warningPct: 60, dangerPct: 85 };
 
@@ -104,10 +104,11 @@ export class PurchaseLimitsService {
   async getStatus(requestedSeasonId?: number) {
     const seasonId = requestedSeasonId ?? (await this.activeSeasonId()) ?? null;
     const settings = await this.getSettings();
-    if (!seasonId) return { seasonId, settings, rows: [] };
+    if (!seasonId) return { seasonId, settings, total: null, rows: [] };
+    const total = await this.getSeasonTotal(seasonId);
 
     const limits = await this.limits.find({ where: { seasonId } });
-    if (limits.length === 0) return { seasonId, settings, rows: [] };
+    if (limits.length === 0) return { seasonId, settings, total, rows: [] };
 
     const [producers, usage] = await Promise.all([
       this.producers.find({
@@ -120,6 +121,7 @@ export class PurchaseLimitsService {
     return {
       seasonId,
       settings,
+      total,
       rows: producers.map((producer) => {
         const used = usage.get(producer.id) ?? NO_USAGE;
         const limit = limitByProducer.get(producer.id)!;
@@ -199,6 +201,68 @@ export class PurchaseLimitsService {
     return { seasonId, producerId };
   }
 
+  /** Tope de toda la temporada frente a lo comprado y a lo ya asignado por productor. */
+  async getSeasonTotal(seasonId: number) {
+    const season = await this.requireSeason(seasonId);
+    const [settings, usage, limits] = await Promise.all([
+      this.getSettings(),
+      this.usageByProducer({ seasonId }),
+      this.limits.find({ where: { seasonId } }),
+    ]);
+    let usedKg = 0;
+    let usedAmount = 0;
+    usage.forEach((item) => {
+      usedKg += item.kg;
+      usedAmount += item.amount;
+    });
+    const assignedKg = limits.reduce((sum, limit) => sum + Number(limit.kgAmount ?? 0), 0);
+    const assignedClp = limits.reduce((sum, limit) => sum + Number(limit.clpAmount ?? 0), 0);
+
+    return {
+      seasonId,
+      settings,
+      usedKg,
+      usedAmount,
+      assignedKg,
+      assignedClp,
+      kg: meter(usedKg, season.totalLimitKg, settings),
+      clp: meter(usedAmount, season.totalLimitClp, settings),
+    };
+  }
+
+  async setSeasonTotal(seasonId: number, dto: SetSeasonTotalDto) {
+    await this.requireSeason(seasonId);
+    await this.seasons.update(
+      { id: seasonId },
+      { totalLimitKg: dto.totalLimitKg, totalLimitClp: dto.totalLimitClp },
+    );
+    return this.getSeasonTotal(seasonId);
+  }
+
+  /** Total sugerido: lo comprado en otra temporada con un ajuste porcentual. */
+  async suggestSeasonTotal(seasonId: number, baseSeasonId: number, adjustPct: number) {
+    if (seasonId === baseSeasonId) {
+      throw new BadRequestException('Elige una temporada base distinta');
+    }
+    await Promise.all([this.requireSeason(seasonId), this.requireSeason(baseSeasonId)]);
+    const usage = await this.usageByProducer({ seasonId: baseSeasonId });
+    let baseKg = 0;
+    let baseAmount = 0;
+    usage.forEach((item) => {
+      baseKg += item.kg;
+      baseAmount += item.amount;
+    });
+    const factor = 1 + adjustPct / 100;
+    return {
+      baseSeasonId,
+      adjustPct,
+      baseKg,
+      baseAmount,
+      suggestedKg: baseKg > 0 ? Math.round(baseKg * factor) : null,
+      suggestedClp: baseAmount > 0 ? Math.round(baseAmount * factor) : null,
+    };
+  }
+
   /** Copia los límites de otra temporada sin pisar los que ya existen. */
   async copyFromSeason(seasonId: number, fromSeasonId: number) {
     if (seasonId === fromSeasonId) {
@@ -267,5 +331,6 @@ export class PurchaseLimitsService {
     if (!season) {
       throw new NotFoundException(`Temporada con ID ${id} no encontrada`);
     }
+    return season;
   }
 }

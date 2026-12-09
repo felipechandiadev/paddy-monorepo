@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   Logger,
 } from '@nestjs/common';
@@ -32,9 +33,9 @@ export class ProducersController {
   constructor(private producersService: ProducersService) {}
 
   @Get()
-  async getAllProducers() {
+  async getAllProducers(@Query('includeInactive') includeInactive?: string) {
     this.logger.log('Fetching all producers');
-    return this.producersService.getAllProducers();
+    return this.producersService.getAllProducers(includeInactive === 'true');
   }
 
   @Get(':id')

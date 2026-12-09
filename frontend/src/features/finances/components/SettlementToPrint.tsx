@@ -3,6 +3,7 @@
 import { formatDateValue } from '@/lib/date-formatter';
 import { Settlement } from '../types/finances.types';
 import styles from './SettlementToPrint.module.css';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface SettlementToPrintProps {
   settlement: Settlement;
@@ -423,7 +424,7 @@ export default function SettlementToPrint({ settlement }: SettlementToPrintProps
           </div>
           <div className={styles.inlineInfo}>
             <span className={styles.inlineLabel}>RUT:</span>
-            <span className={styles.inlineValue}>{settlement.producer?.rut || '-'}</span>
+            <span className={styles.inlineValue}>{formatChileanRut(settlement.producer?.rut)}</span>
           </div>
           <div className={styles.inlineInfo}>
             <span className={styles.inlineLabel}>Temporada:</span>

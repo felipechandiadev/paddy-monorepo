@@ -178,6 +178,8 @@ interface FetchProducersParams {
   search?: string;
   sortField?: string;
   sort?: 'ASC' | 'DESC';
+  /** Incluye también a los productores inactivos. */
+  includeInactive?: boolean;
 }
 
 interface FetchProducersResult {
@@ -198,10 +200,10 @@ export async function fetchProducers(params?: FetchProducersParams): Promise<Fet
     }
 
     const headers = getAuthHeaders(token);
-    const response = await fetch(API_BASE_URL, {
-      headers,
-      cache: 'no-store',
-    });
+    const response = await fetch(
+      params?.includeInactive ? `${API_BASE_URL}?includeInactive=true` : API_BASE_URL,
+      { headers, cache: 'no-store' },
+    );
 
     if (!response.ok) {
       throw new Error(`Failed to fetch producers: ${response.status}`);

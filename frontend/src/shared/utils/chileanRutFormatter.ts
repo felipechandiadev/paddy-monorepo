@@ -20,13 +20,9 @@ export function formatChileanRut(rut: string | null | undefined): string {
   const body = cleanRut.slice(0, -1);
   const verifier = cleanRut.slice(-1);
 
-  // Agrupar de derecha a izquierda: XX.XXX.XXX
-  // Rellenar con ceros a la izquierda si es necesario
-  const paddedBody = body.padStart(8, '0');
-  
-  const part3 = paddedBody.slice(-3); // Últimos 3 dígitos
-  const part2 = paddedBody.slice(-6, -3); // Dígitos 4-6
-  const part1 = paddedBody.slice(0, -6); // Primeros 2 dígitos
+  // Un cuerpo con letras no es un RUT: se muestra tal cual
+  if (!/^\d+$/.test(body)) return rut;
 
-  return `${part1}.${part2}.${part3}-${verifier}`;
+  // Miles con punto, sin rellenar con ceros (RUT de 7 dígitos: 5.123.456-7)
+  return `${body.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${verifier}`;
 }

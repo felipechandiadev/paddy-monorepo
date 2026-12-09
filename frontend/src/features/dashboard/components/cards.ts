@@ -13,10 +13,21 @@ const percent = new Intl.NumberFormat('es-CL', {
 });
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
 
+/** stock = existencias en kilos; money = liquidación y dinero; people = administración y productores. */
+export type CardFamily = 'stock' | 'money' | 'people';
+
+export const FAMILY_LABEL: Record<CardFamily, string> = {
+  stock: 'Existencias (kg)',
+  money: 'Liquidación y dinero',
+  people: 'Administración y productores',
+};
+
 export interface CardDefinition {
   id: string;
   title: string;
   tone: 'operation' | 'totals';
+  /** Familia de color: tarjetas relacionadas comparten color. */
+  family: CardFamily;
   /** Alcance inicial: la cosecha activa o el histórico. */
   defaultScope: 'active' | 'historico';
   hasData: (m: DashboardMetrics) => boolean;
@@ -28,6 +39,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'status',
     title: 'Estado operacional',
+    family: 'stock',
     tone: 'operation',
     defaultScope: 'active',
     hasData: (m) => m.stock.totalKg > 0,
@@ -37,6 +49,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'pending',
     title: 'Recepciones por liquidar',
+    family: 'money',
     tone: 'operation',
     defaultScope: 'active',
     hasData: (m) => m.receptions.total > 0,
@@ -46,6 +59,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'deposit',
     title: 'Recepcionados (no liquidados)',
+    family: 'stock',
     tone: 'operation',
     defaultScope: 'active',
     hasData: (m) => m.stock.totalKg > 0,
@@ -55,6 +69,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'settled',
     title: 'Liquidados',
+    family: 'stock',
     tone: 'operation',
     defaultScope: 'active',
     hasData: (m) => m.stock.totalKg > 0,
@@ -64,6 +79,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'total',
     title: 'Total temporada',
+    family: 'stock',
     tone: 'operation',
     defaultScope: 'active',
     hasData: (m) => m.stock.totalKg > 0,
@@ -73,6 +89,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'producers',
     title: 'Productores registrados',
+    family: 'people',
     tone: 'totals',
     defaultScope: 'historico',
     hasData: (m) => m.producers > 0,
@@ -82,6 +99,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'receptions',
     title: 'Recepciones totales',
+    family: 'people',
     tone: 'totals',
     defaultScope: 'historico',
     hasData: (m) => m.receptions.total > 0,
@@ -91,6 +109,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'completed-settlements',
     title: 'Liquidaciones completadas',
+    family: 'money',
     tone: 'totals',
     defaultScope: 'active',
     hasData: (m) => m.settlements.issued > 0,
@@ -101,6 +120,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'liquidated-amount',
     title: 'Monto liquidado',
+    family: 'money',
     tone: 'totals',
     defaultScope: 'active',
     hasData: (m) => m.settlements.completed > 0,
@@ -111,6 +131,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'active-advances',
     title: 'Anticipos vigentes',
+    family: 'money',
     tone: 'totals',
     defaultScope: 'active',
     hasData: (m) => m.advances.count > 0,
@@ -120,6 +141,7 @@ export const CARDS: CardDefinition[] = [
   {
     id: 'capital-advanced',
     title: 'Capital anticipado acumulado',
+    family: 'money',
     tone: 'totals',
     defaultScope: 'historico',
     hasData: (m) => m.advances.count > 0,

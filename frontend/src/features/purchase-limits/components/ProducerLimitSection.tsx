@@ -140,7 +140,7 @@ export default function ProducerLimitSection({ producerId }: { producerId: numbe
   );
 }
 
-function LimitForm({
+export function LimitForm({
   current,
   onSave,
   onRemove,

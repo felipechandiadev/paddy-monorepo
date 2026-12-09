@@ -35,6 +35,7 @@ import {
   mapSeasonOptions,
   toOptionalNumber,
 } from './common/reportUtils';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface VolumePriceReportProps {
   seasons: AdvanceSeasonOption[];
@@ -620,7 +621,7 @@ const VolumePriceReport: React.FC<VolumePriceReportProps> = ({
                 <span>
                   <span className="font-semibold text-neutral-500">Productor detalle:</span>{' '}
                   {producerDetail?.producer
-                    ? `${producerDetail.producer.name} (${producerDetail.producer.rut})`
+                    ? `${producerDetail.producer.name} (${formatChileanRut(producerDetail.producer.rut)})`
                     : 'Todos'}
                 </span>
               </div>

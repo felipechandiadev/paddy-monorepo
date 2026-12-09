@@ -52,6 +52,14 @@ export class Season extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   notes?: string;
+
+  /** Tope de compra de toda la temporada en kilos. null = sin límite. */
+  @Column({ type: 'decimal', precision: 18, scale: 2, nullable: true })
+  totalLimitKg?: number | null;
+
+  /** Tope de compra de toda la temporada en pesos (sin IVA). null = sin límite. */
+  @Column({ type: 'decimal', precision: 18, scale: 2, nullable: true })
+  totalLimitClp?: number | null;
 }
 
 /**

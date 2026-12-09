@@ -1,9 +1,11 @@
 import { ButtonHTMLAttributes, ReactNode, useId } from 'react';
+import type { CardFamily } from './cards';
 import styles from './dashboard.module.css';
 
 export interface DashboardCardProps {
   title: string;
   tone: 'operation' | 'totals';
+  family: CardFamily;
   /** Selector de alcance, junto al título. */
   selector: ReactNode;
   children: ReactNode;
@@ -17,14 +19,14 @@ export interface DashboardCardProps {
   };
 }
 
-export default function DashboardCard({ title, tone, selector, children, action, drag }: DashboardCardProps) {
+export default function DashboardCard({ title, tone, family, selector, children, action, drag }: DashboardCardProps) {
   const titleId = useId();
 
   return (
     <article
       aria-labelledby={titleId}
       data-card-id={drag.id}
-      className={`${styles.card} ${styles[tone]} ${action ? styles.clickable : ''} ${drag.active ? styles.dragging : ''}`}
+      className={`${styles.card} ${styles[tone]} ${styles[family]} ${action ? styles.clickable : ''} ${drag.active ? styles.dragging : ''}`}
     >
       {/* El botón cubre la tarjeta; el selector queda encima (no se pueden anidar) */}
       {action && (

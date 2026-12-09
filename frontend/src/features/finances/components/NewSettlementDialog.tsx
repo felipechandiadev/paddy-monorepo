@@ -35,6 +35,7 @@ import {
   SettlementReceptionCandidate,
 } from '../types/finances.types';
 import { calculateAdvanceInterest } from '../services/advanceInterest';
+import { formatChileanRut } from '@/shared/utils/chileanRutFormatter';
 
 interface NewSettlementDialogProps {
   open: boolean;
@@ -2103,7 +2104,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
               setServicesValidationMessage(null);
               setServiceInvoiceErrors(buildInitialServiceInvoiceErrors());
             }}
-            getOptionLabel={(option) => `${option.name} · ${option.rut}`}
+            getOptionLabel={(option) => `${option.name} · ${formatChileanRut(option.rut)}`}
             getOptionValue={(option) => option.id}
             filterOption={(option, inputValue) => {
               const query = inputValue.toLowerCase();
@@ -2875,7 +2876,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                               Saldo a pagar al productor
                             </p>
                             <p className={`mt-0.5 text-xs ${finalBalanceToPay >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                              {selectedProducer?.name} · {selectedProducer?.rut}
+                              {selectedProducer?.name} · {formatChileanRut(selectedProducer?.rut)}
                             </p>
                           </div>
                           <p className={`text-xl font-bold ${finalBalanceToPay >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
@@ -2905,7 +2906,7 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
                           </div>
                           <div>
                             <p className="font-semibold uppercase tracking-wide text-neutral-500">RUT</p>
-                            <p className="text-neutral-900">{selectedProducer?.rut}</p>
+                            <p className="text-neutral-900">{formatChileanRut(selectedProducer?.rut)}</p>
                           </div>
                           <div>
                             <p className="font-semibold uppercase tracking-wide text-neutral-500">Monto neto arroz</p>

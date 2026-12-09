@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { Button } from '@/shared/components/ui/Button/Button';
+import Stepper from '@/shared/components/ui/Stepper/Stepper';
 import Select from '@/shared/components/ui/Select/Select';
 import Switch from '@/shared/components/ui/Switch/Switch';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
@@ -23,10 +24,10 @@ interface Props {
 }
 
 type Step = 'base' | 'rule' | 'preview';
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'base', label: '1. Base' },
-  { id: 'rule', label: '2. Regla' },
-  { id: 'preview', label: '3. Vista previa' },
+const STEPS: { id: Step; label: string; description: string }[] = [
+  { id: 'base', label: 'Base', description: 'De dónde parte el cálculo' },
+  { id: 'rule', label: 'Regla', description: 'Tramos o ajuste %' },
+  { id: 'preview', label: 'Vista previa', description: 'Revisar y confirmar' },
 ];
 
 interface TierDraft {
@@ -54,6 +55,8 @@ export default function BulkAssignDialog({ seasonId, seasonName, baseSeasons, on
   const [noHistory, setNoHistory] = useState<'skip' | 'default'>('skip');
   const [defaultDigits, setDefaultDigits] = useState('');
   const [tiers, setTiers] = useState<TierDraft[]>(DEFAULT_TIERS);
+  const [mode, setMode] = useState<'tiers' | 'adjust'>('tiers');
+  const [adjustText, setAdjustText] = useState('-10');
   const [minDigits, setMinDigits] = useState('');
   const [maxDigits, setMaxDigits] = useState('');
   const [roundDigits, setRoundDigits] = useState('100');
@@ -73,14 +76,21 @@ export default function BulkAssignDialog({ seasonId, seasonName, baseSeasons, on
     if (noHistory === 'default' && !amount(defaultDigits)) {
       return 'Indica el monto por defecto para quienes no tienen historial';
     }
+    const adjustPct = Number(adjustText);
+    if (baseType === 'seasons' && mode === 'adjust') {
+      if (adjustText.trim() === '' || !Number.isFinite(adjustPct) || adjustPct < -90 || adjustPct > 500) {
+        return 'El ajuste debe estar entre -90% y 500%';
+      }
+    }
     const parsed = tiers.map((tier, index) => ({
       upToKg: index === tiers.length - 1 ? null : amount(tier.upTo),
       factorPct: Number(tier.factor),
     }));
-    if (parsed.some((tier, index) => index < tiers.length - 1 && tier.upToKg === null)) {
+    const usesTiers = baseType === 'seasons' && mode === 'tiers';
+    if (usesTiers && parsed.some((tier, index) => index < tiers.length - 1 && tier.upToKg === null)) {
       return 'Cada tramo, menos el último, necesita un tope en kilos';
     }
-    if (parsed.some((tier) => !Number.isInteger(tier.factorPct) || tier.factorPct < 1 || tier.factorPct > 1000)) {
+    if (usesTiers && parsed.some((tier) => !Number.isInteger(tier.factorPct) || tier.factorPct < 1 || tier.factorPct > 1000)) {
       return 'El factor de cada tramo debe estar entre 1% y 1000%';
     }
     const min = amount(minDigits);
@@ -90,7 +100,9 @@ export default function BulkAssignDialog({ seasonId, seasonName, baseSeasons, on
       baseType,
       baseSeasonIds: baseType === 'seasons' ? baseIds : [],
       fixedKg: baseType === 'fixed' ? amount(fixedDigits) : null,
-      tiers: parsed,
+      mode,
+      adjustPct: mode === 'adjust' ? adjustPct : 0,
+      tiers: usesTiers ? parsed : DEFAULT_TIERS.map((tier, index) => ({ upToKg: index === DEFAULT_TIERS.length - 1 ? null : Number(tier.upTo), factorPct: Number(tier.factor) })),
       minKg: min,
       maxKg: max,
       roundKg: amount(roundDigits) ?? 100,
@@ -180,13 +192,12 @@ export default function BulkAssignDialog({ seasonId, seasonName, baseSeasons, on
           <h3 id="asignar-masivo" className="text-lg font-bold">
             Asignar límites a todos · {seasonName}
           </h3>
-          <ol className="mt-2 flex gap-4 text-sm">
-            {STEPS.map((item) => (
-              <li key={item.id} className={item.id === step ? 'font-semibold text-primary-700' : 'text-gray-500'}>
-                {item.label}
-              </li>
-            ))}
-          </ol>
+          <Stepper
+            className="mt-3"
+            steps={STEPS}
+            current={step}
+            onStepClick={busy ? undefined : (id) => setStep(id as Step)}
+          />
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
@@ -257,7 +268,34 @@ export default function BulkAssignDialog({ seasonId, seasonName, baseSeasons, on
 
           {step === 'rule' && (
             <>
-              {baseType === 'seasons' ? (
+              {baseType === 'seasons' && (
+                <section className="flex flex-wrap items-center gap-6">
+                  <span className="text-sm font-medium">Cómo calcular</span>
+                  {(['tiers', 'adjust'] as const).map((option) => (
+                    <label key={option} className="flex items-center gap-2 text-sm">
+                      <input type="radio" name="bulk-mode" checked={mode === option} onChange={() => setMode(option)} />
+                      {option === 'tiers' ? 'Por tramos de volumen' : 'Ajuste simple (±%) sobre la base'}
+                    </label>
+                  ))}
+                </section>
+              )}
+
+              {baseType === 'seasons' && mode === 'adjust' ? (
+                <section className="space-y-2">
+                  <h4 className="text-sm font-medium">Ajuste sobre lo entregado en la base</h4>
+                  <p className="text-xs text-gray-500">
+                    Todos reciben lo mismo en porcentaje. Por ejemplo -10 deja el límite en 90% de lo entregado; 5 lo deja en 105%.
+                  </p>
+                  <div className="w-40">
+                    <TextField
+                      label="Ajuste (%)"
+                      value={adjustText}
+                      inputMode="decimal"
+                      onChange={(event) => setAdjustText(event.target.value.replace(/[^0-9.-]/g, '').slice(0, 6))}
+                    />
+                  </div>
+                </section>
+              ) : baseType === 'seasons' ? (
                 <section className="space-y-2">
                   <h4 className="text-sm font-medium">Margen por tramo de volumen</h4>
                   <p className="text-xs text-gray-500">
