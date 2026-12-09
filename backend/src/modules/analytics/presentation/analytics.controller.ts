@@ -16,6 +16,7 @@ import { AnalyticsService } from '../application/analytics.service';
 import { JwtAuthGuard } from '../../../shared/guards';
 import { AdvanceStatusEnum } from '../../../shared/enums';
 import { DashboardMetricsService } from '../application/dashboard-metrics.service';
+import { AdvancesEvaluationService } from '../application/advances-evaluation.service';
 
 @Controller('analytics')
 @UseGuards(JwtAuthGuard)
@@ -25,6 +26,7 @@ export class AnalyticsController {
   constructor(
     private analyticsService: AnalyticsService,
     private dashboardMetricsService: DashboardMetricsService,
+    private advancesEvaluationService: AdvancesEvaluationService,
   ) {}
 
   private parseOptionalPositiveInt(
@@ -66,6 +68,36 @@ export class AnalyticsController {
     }
 
     return this.dashboardMetricsService.getMetrics(parsedSeasonId);
+  }
+
+  // Evaluación de la cartera de anticipos: ?seasonId=N o ?historico=true
+  @Get('advances/evaluation')
+  async getAdvancesEvaluation(
+    @Query('seasonId') seasonId?: string,
+    @Query('historico') historico?: string,
+    @Query('minAge') minAge?: string,
+    @Query('maxAge') maxAge?: string,
+  ) {
+    const parsedSeasonId = this.parseOptionalPositiveInt(seasonId, 'seasonId');
+
+    if (Boolean(parsedSeasonId) === (historico === 'true')) {
+      throw new BadRequestException('Indica seasonId o historico=true');
+    }
+
+    const parseAge = (value: string | undefined, name: string) => {
+      if (value === undefined || value === '') return undefined;
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0) {
+        throw new BadRequestException(`${name} debe ser un entero mayor o igual a 0`);
+      }
+      return n;
+    };
+
+    return this.advancesEvaluationService.evaluate(
+      parsedSeasonId,
+      parseAge(minAge, 'minAge'),
+      parseAge(maxAge, 'maxAge'),
+    );
   }
 
   // ===== PRODUCTORES =====
