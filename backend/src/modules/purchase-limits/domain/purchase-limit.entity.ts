@@ -46,3 +46,30 @@ export class PurchaseLimitSettings {
   @Column({ type: 'int', default: 85 })
   dangerPct: number;
 }
+
+export interface LimitSnapshot {
+  producerId: number;
+  /** null en ambos = el productor no tenía límite antes. */
+  kgAmount: number | null;
+  clpAmount: number | null;
+}
+
+/** Respaldo de cada asignación masiva, para poder deshacer la última. */
+@Entity('purchase_limit_batches')
+export class PurchaseLimitBatch {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @CreateDateColumn({ type: 'timestamp', precision: 6 })
+  createdAt: Date;
+
+  @Column({ type: 'int' })
+  seasonId: number;
+
+  /** Estado anterior de cada productor tocado. */
+  @Column({ type: 'json' })
+  previous: LimitSnapshot[];
+
+  @Column({ type: 'timestamp', precision: 6, nullable: true })
+  undoneAt: Date | null;
+}

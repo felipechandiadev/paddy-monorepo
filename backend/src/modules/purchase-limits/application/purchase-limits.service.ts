@@ -221,7 +221,7 @@ export class PurchaseLimitsService {
   }
 
   /** Paddy neto y monto (sin IVA) de las recepciones analizadas o liquidadas. */
-  private async usageByProducer(filter: {
+  async usageByProducer(filter: {
     seasonId?: number;
     producerId?: number;
     excludeReceptionId?: number;

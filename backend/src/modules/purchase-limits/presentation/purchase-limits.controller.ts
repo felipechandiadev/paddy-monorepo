@@ -15,8 +15,11 @@ import { Roles } from '@shared/decorators/roles.decorator';
 import { RoleEnum } from '@shared/enums';
 import { JwtAuthGuard } from '@shared/guards/jwt-auth.guard';
 import { RolesGuard } from '@shared/guards/roles.guard';
+import { BulkLimitsService } from '../application/bulk-limits.service';
 import { PurchaseLimitsService } from '../application/purchase-limits.service';
 import {
+  ApplyBulkDto,
+  BulkRuleDto,
   CopyLimitsDto,
   SetPurchaseLimitDto,
   UpdateSettingsDto,
@@ -38,7 +41,10 @@ function toNumber(value: string | undefined, field: string, required = false) {
 @Controller('purchase-limits')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PurchaseLimitsController {
-  constructor(private readonly service: PurchaseLimitsService) {}
+  constructor(
+    private readonly service: PurchaseLimitsService,
+    private readonly bulk: BulkLimitsService,
+  ) {}
 
   @Get()
   getOverview(@Query('seasonId', ParseIntPipe) seasonId: number) {
@@ -82,6 +88,30 @@ export class PurchaseLimitsController {
   @Roles(RoleEnum.ADMIN)
   copy(@Param('seasonId', ParseIntPipe) seasonId: number, @Body() dto: CopyLimitsDto) {
     return this.service.copyFromSeason(seasonId, dto.fromSeasonId);
+  }
+
+  @Post(':seasonId/bulk/preview')
+  @Roles(RoleEnum.ADMIN)
+  bulkPreview(@Param('seasonId', ParseIntPipe) seasonId: number, @Body() dto: BulkRuleDto) {
+    return this.bulk.preview(seasonId, dto);
+  }
+
+  @Post(':seasonId/bulk/apply')
+  @Roles(RoleEnum.ADMIN)
+  bulkApply(@Param('seasonId', ParseIntPipe) seasonId: number, @Body() dto: ApplyBulkDto) {
+    return this.bulk.apply(seasonId, dto);
+  }
+
+  @Get(':seasonId/bulk/last')
+  @Roles(RoleEnum.ADMIN)
+  bulkLast(@Param('seasonId', ParseIntPipe) seasonId: number) {
+    return this.bulk.lastBatch(seasonId);
+  }
+
+  @Post(':seasonId/bulk/undo')
+  @Roles(RoleEnum.ADMIN)
+  bulkUndo(@Param('seasonId', ParseIntPipe) seasonId: number) {
+    return this.bulk.undoLast(seasonId);
   }
 
   @Get(':seasonId/:producerId')

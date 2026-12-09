@@ -10,14 +10,17 @@ import Switch from '@/shared/components/ui/Switch/Switch';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
 import {
   copyPurchaseLimits,
+  fetchLastBulk,
   fetchLimitOverview,
   removePurchaseLimit,
   saveLimitSettings,
   savePurchaseLimit,
+  undoBulkLimits,
 } from '../actions/limits.action';
 import { notifyLimitsChanged } from '../events';
 import { formatPercent, formatQuantity } from '../format';
-import type { LimitAmounts, LimitOverview, LimitRow, LimitSettings } from '../types';
+import type { BulkLastBatch, LimitAmounts, LimitOverview, LimitRow, LimitSettings } from '../types';
+import BulkAssignDialog from './BulkAssignDialog';
 import LimitInput from './LimitInput';
 import TrafficLight, { LEVEL_COLOR } from './TrafficLight';
 import { useLimitDraft } from './useLimitDraft';
@@ -39,6 +42,8 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
   const [onlyLimited, setOnlyLimited] = useState(false);
   const [showHistoric, setShowHistoric] = useState(false);
   const [version, setVersion] = useState(0);
+  const [showBulk, setShowBulk] = useState(false);
+  const [lastBulk, setLastBulk] = useState<BulkLastBatch | null>(null);
 
   useEffect(() => {
     if (!seasonId) return;
@@ -52,6 +57,17 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
       cancelled = true;
     };
   }, [seasonId, version]);
+
+  useEffect(() => {
+    if (!seasonId || !isAdmin) return;
+    let cancelled = false;
+    void fetchLastBulk(seasonId).then((response) => {
+      if (!cancelled) setLastBulk(response.success ? response.data : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [seasonId, isAdmin, version]);
 
   /** Ejecuta un cambio, muestra el resultado y vuelve a leer la tabla. */
   const run = useCallback(
@@ -99,6 +115,24 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
             }}
           />
         </div>
+        {isAdmin && (
+          <Button type="button" onClick={() => setShowBulk(true)}>
+            Asignar a todos
+          </Button>
+        )}
+        {isAdmin && lastBulk && (
+          <Button
+            type="button"
+            variant="outlined"
+            onClick={() => {
+              if (window.confirm(`¿Deshacer la última asignación masiva (${lastBulk.count} productores)?`)) {
+                void run(undoBulkLimits(seasonId), 'Asignación masiva deshecha');
+              }
+            }}
+          >
+            Deshacer última asignación
+          </Button>
+        )}
         {isAdmin && seasons.length > 1 && (
           <CopyForm
             key={seasonId}
@@ -117,6 +151,21 @@ export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[
           />
         )}
       </div>
+
+      {showBulk && (
+        <BulkAssignDialog
+          seasonId={seasonId}
+          seasonName={seasons.find((season) => season.id === seasonId)?.name ?? ''}
+          baseSeasons={seasons.filter((season) => season.id !== seasonId)}
+          onClose={() => setShowBulk(false)}
+          onApplied={(applied) => {
+            setShowBulk(false);
+            setMessage({ error: false, text: `Límites asignados: ${applied}` });
+            setVersion((value) => value + 1);
+            notifyLimitsChanged();
+          }}
+        />
+      )}
 
       {isAdmin && current && (
         <SettingsForm

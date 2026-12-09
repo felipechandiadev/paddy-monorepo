@@ -69,4 +69,57 @@ export interface EvaluateInput {
   excludeReceptionId?: number;
 }
 
+export interface BulkTier {
+  upToKg: number | null;
+  factorPct: number;
+}
+
+export interface BulkRule {
+  baseType: 'seasons' | 'fixed';
+  baseSeasonIds: number[];
+  fixedKg: number | null;
+  tiers: BulkTier[];
+  minKg: number | null;
+  maxKg: number | null;
+  roundKg: number;
+  referencePrice: number | null;
+  noHistory: 'skip' | 'default';
+  defaultKg: number | null;
+  replaceExisting: boolean;
+}
+
+export type BulkAction = 'create' | 'replace' | 'keep' | 'skip';
+export type BulkFlag = 'noHistory' | 'min' | 'max' | 'drop';
+
+export interface BulkRow {
+  producerId: number;
+  name: string;
+  rut: string;
+  baseKg: number;
+  factorPct: number | null;
+  kgAmount: number | null;
+  clpAmount: number | null;
+  existingKg: number | null;
+  existingClp: number | null;
+  action: BulkAction;
+  flags: BulkFlag[];
+}
+
+export interface BulkPreview {
+  seasonId: number;
+  rows: BulkRow[];
+}
+
+export interface BulkApplyRow {
+  producerId: number;
+  kgAmount: number | null;
+  clpAmount: number | null;
+}
+
+export interface BulkLastBatch {
+  id: number;
+  createdAt: string;
+  count: number;
+}
+
 export type ActionResult<T> = { success: true; data: T } | { success: false; error: string };

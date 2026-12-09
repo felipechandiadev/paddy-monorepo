@@ -4,6 +4,10 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth.config';
 import type {
   ActionResult,
+  BulkApplyRow,
+  BulkLastBatch,
+  BulkPreview,
+  BulkRule,
   EvaluateInput,
   LimitAmounts,
   LimitEvaluation,
@@ -84,4 +88,28 @@ export async function saveLimitSettings(settings: LimitSettings) {
 
 export async function copyPurchaseLimits(seasonId: number, fromSeasonId: number) {
   return request<{ copied: number }>(`/${Number(seasonId)}/copy`, 'POST', { fromSeasonId });
+}
+
+export async function previewBulkLimits(seasonId: number, rule: BulkRule) {
+  return request<BulkPreview>(`/${Number(seasonId)}/bulk/preview`, 'POST', rule);
+}
+
+export async function applyBulkLimits(
+  seasonId: number,
+  replaceExisting: boolean,
+  rows: BulkApplyRow[],
+) {
+  return request<{ applied: number; skipped: number; batchId: number | null }>(
+    `/${Number(seasonId)}/bulk/apply`,
+    'POST',
+    { replaceExisting, rows },
+  );
+}
+
+export async function fetchLastBulk(seasonId: number) {
+  return request<BulkLastBatch | null>(`/${Number(seasonId)}/bulk/last`);
+}
+
+export async function undoBulkLimits(seasonId: number) {
+  return request<{ restored: number }>(`/${Number(seasonId)}/bulk/undo`, 'POST');
 }
