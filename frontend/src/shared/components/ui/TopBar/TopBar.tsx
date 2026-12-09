@@ -62,13 +62,13 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
   return (
     <SideBarContext.Provider value={{ open, close, isOpen: showSidebar, expanded: sidebarExpanded, setExpanded: setSidebarExpanded }}>
         <div data-test-id="top-bar-root">
-      <header className={`fixed top-0 z-30 w-full flex h-20 items-center justify-between px-4 md:px-10 bg-white/55 backdrop-blur-lg backdrop-saturate-150 border-b-[2px] border-primary ${className}`}>
+      <header className={`fixed top-0 z-30 w-full flex h-14 items-center justify-between px-4 md:px-10 bg-white/55 backdrop-blur-lg backdrop-saturate-150 border-b-[2px] border-primary ${className}`}>
           <div className="flex items-center gap-3">
             {/* Menu button */}
             <button
               type="button"
               onClick={open}
-              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors text-foreground hover:text-secondary focus:outline-none"
+              className="flex h-9 w-9 items-center justify-center rounded-full transition-colors text-foreground hover:text-secondary focus:outline-none"
               data-test-id="top-bar-menu-button"
               aria-label="Abrir menú"
             >
@@ -77,7 +77,7 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
               </span>
             </button>
             {title && title.trim() && (
-              <span className="text-xl font-bold text-foreground" data-test-id="top-bar-title">{title}</span>
+              <span className="text-lg font-bold text-foreground" data-test-id="top-bar-title">{title}</span>
             )}
           </div>
 
@@ -103,22 +103,22 @@ const TopBar: React.FC<TopBarProps & { className?: string }> = ({
                 <Image
                   src={logoSrc}
                   alt="Logo Paddy"
-                  width={40}
-                  height={40}
+                  width={32}
+                  height={32}
                   unoptimized
-                  className="h-10 w-10 object-contain"
+                  className="h-8 w-8 object-contain"
                   data-test-id="top-bar-logo"
                   onError={() => setLogoError(true)}
                 />
               ) : (
-                <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-fallback">
+                <div className="h-8 w-8 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-fallback">
                   <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
                     image_not_supported
                   </span>
                 </div>
               )
             ) : (
-              <div className="h-10 w-10 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-placeholder">
+              <div className="h-8 w-8 bg-neutral-300 rounded-lg flex items-center justify-center" data-test-id="top-bar-logo-placeholder">
                 <span className="material-symbols-outlined text-neutral-400" style={{ fontSize: 20 }}>
                   image
                 </span>

@@ -114,21 +114,12 @@ export default async function PaddyPage() {
 
   return (
     <DashboardSlider>
-    <div className="space-y-6 p-5 md:space-y-8 md:p-10">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div>
-          <h1 className="text-[36px] font-bold leading-tight tracking-tight text-[#111827]">
-            Bienvenido a Paddy
-          </h1>
-          <p className="mt-2 text-base text-[#4b5563]">
-            Sistema de Gestión de Recepción y Finanzas de Arroz
-          </p>
-        </div>
-        <p className="text-[13px] text-[#4b5563]">
-          Última actualización:{' '}
-          <strong className="text-[#111827]">{updatedAtFormatter.format(new Date())}</strong>
-        </p>
-      </header>
+    <div className="space-y-5 p-5 md:space-y-6 md:px-10 md:pb-10 md:pt-5">
+      <h1 className="sr-only">Panel principal</h1>
+      <p className="text-right text-[13px] text-[#4b5563]">
+        Última actualización:{' '}
+        <strong className="text-[#111827]">{updatedAtFormatter.format(new Date())}</strong>
+      </p>
 
       <DashboardGrid seasons={seasons} activeSeasonId={activeSeasonId} />
 

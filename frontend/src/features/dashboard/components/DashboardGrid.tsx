@@ -62,10 +62,10 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
     [loadMetrics],
   );
 
-  const { order, draggingId, handleProps } = useCardOrder(DEFAULT_ORDER);
+  const { order, draggingId, handleProps, gridRef, slotRef } = useCardOrder(DEFAULT_ORDER);
 
   return (
-    <section className={styles.grid} aria-label="Indicadores">
+    <section ref={gridRef} className={styles.grid} aria-label="Indicadores">
       {order.map((id) => (
         <MetricCard
           key={id}
@@ -76,6 +76,7 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
           load={load}
         />
       ))}
+      <div ref={slotRef} className={styles.slot} aria-hidden />
     </section>
   );
 }

@@ -12,7 +12,7 @@
   width: 55%;
   height: 65%;
   filter: blur(70px);
-  opacity: 0.75;
+  opacity: 0.3;
   animation: drift 20s ease-in-out infinite alternate;
 }
 
@@ -58,6 +58,7 @@
 
 /* Según el ancho de la columna del panel, no el de la pantalla. */
 .grid {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
@@ -224,10 +225,24 @@
   background: rgba(17, 24, 39, 0.06);
 }
 
-.dragging,
-.dragging:hover {
-  border: 1px dashed #6b7280;
-  opacity: 0.7;
+/* La tarjeta en el aire: algo más grande y con sombra solo mientras se mueve */
+.card.dragging {
+  z-index: 10;
+  scale: 1.04;
+  rotate: 1deg;
+  border-color: #9ca3af;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 16px 36px rgba(17, 24, 39, 0.18);
+}
+
+/* Lugar donde caerá */
+.slot {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  border: 2px dashed #94a3b8;
+  border-radius: 20px;
+  background: rgba(148, 163, 184, 0.08);
 }
 
 .dragging .handle {
