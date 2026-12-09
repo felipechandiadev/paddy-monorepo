@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AdvancesDataGrid from './AdvancesDataGrid';
 import { Advance } from '../types/finances.types';
@@ -45,12 +44,7 @@ const AdvancesPage: React.FC<AdvancesPageProps> = ({
 
   const hideAnnulledSwitch = (
     <div className="flex items-center gap-3">
-      <Link
-        href="/paddy/finances/advances/evaluation"
-        className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100"
-      >
-        Evaluación
-      </Link>
+
       <span className="text-sm text-neutral-600">Ocultar anulados</span>
       <Switch
         checked={hideAnnulled}

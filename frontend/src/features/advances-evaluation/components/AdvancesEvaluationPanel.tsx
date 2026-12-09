@@ -12,7 +12,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AdvanceSeasonOption } from '@/features/finances/types/finances.types';
 import { fetchAdvancesEvaluation } from '../actions/evaluation.action';
 import type { AdvancesEvaluation, AgingBucket, EvaluationScope, EvaluationSummary } from '../types';
 
@@ -58,7 +57,7 @@ function Indicator({ label, value, extra }: { label: string; value: string; extr
 
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
       {subtitle && <p className="mb-3 text-sm text-gray-500">{subtitle}</p>}
       {children}
@@ -66,15 +65,17 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
   );
 }
 
-export default function AdvancesEvaluationPage({
-  seasons,
-  initialScope,
-}: {
-  seasons: AdvanceSeasonOption[];
-  initialScope?: EvaluationScope;
-}) {
-  const initial: EvaluationScope = initialScope ?? seasons.find((s) => s.isActive)?.id ?? 'historico';
-  const [scope, setScope] = React.useState<EvaluationScope>(initial);
+export interface AdvancesEvaluationQuery {
+  scope: EvaluationScope;
+  scopeLabel: string;
+}
+
+/** Columna del panel: evaluación de la cartera de anticipos vigentes. */
+export default function AdvancesEvaluationPanel({
+  scope,
+  scopeLabel,
+  onClose,
+}: AdvancesEvaluationQuery & { onClose: () => void }) {
   const [bucket, setBucket] = React.useState<AgingBucket | null>(null);
   const [alertDays, setAlertDays] = React.useState(90);
   const [data, setData] = React.useState<AdvancesEvaluation | null>(null);
@@ -106,11 +107,6 @@ export default function AdvancesEvaluationPage({
       cancelled = true;
     };
   }, [scope, bucket]);
-
-  const changeScope = (value: string) => {
-    setBucket(null);
-    setScope(value === 'historico' ? 'historico' : Number(value));
-  };
 
   const changeAlert = (value: number) => {
     const safe = Math.max(1, Math.round(value) || 1);
@@ -149,37 +145,24 @@ export default function AdvancesEvaluationPage({
   const before = data?.previousSummary ?? undefined;
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <section
+      aria-label="Evaluación de anticipos"
+      className="flex h-full flex-col overflow-hidden border-l border-gray-200 bg-white"
+    >
+      <header className="flex items-start justify-between gap-3 border-b border-gray-200 p-4">
         <div>
-          <Link href="/paddy/finances/advances" className="text-sm text-sky-700 hover:underline">
-            ← Volver a Anticipos
-          </Link>
-          <h1 className="text-2xl font-semibold text-gray-900">Evaluación de anticipos</h1>
-          <p className="text-sm text-gray-500">Cartera de anticipos vigentes (pagados y aún no descontados en una liquidación).</p>
+          <h2 className="text-lg font-semibold">Evaluación de anticipos</h2>
+          <p className="text-sm text-gray-500">{scopeLabel} · anticipos pagados aún no descontados en una liquidación</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm text-gray-600">
-            Temporada{' '}
-            <select
-              value={scope === 'historico' ? 'historico' : String(scope)}
-              onChange={(e) => changeScope(e.target.value)}
-              className="ml-1 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-            >
-              {seasons.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-              <option value="historico">Histórico</option>
-            </select>
-          </label>
-          <label className="text-sm text-gray-600">
+        <div className="flex items-center gap-1">
+          <label className="text-xs text-gray-600" title="Los tramos que empiezan desde este día se marcan en naranja">
             Alerta desde{' '}
             <input
               type="number"
               min={1}
               value={alertDays}
               onChange={(e) => changeAlert(Number(e.target.value))}
-              className="ml-1 w-16 rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+              className="w-14 rounded-lg border border-gray-300 px-2 py-1 text-sm"
             />{' '}
             días
           </label>
@@ -187,19 +170,26 @@ export default function AdvancesEvaluationPage({
             type="button"
             onClick={exportExcel}
             disabled={!data}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            aria-label="Exportar a Excel"
+            title="Exportar a Excel"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
           >
-            Exportar a Excel
+            <span className="material-symbols-outlined text-2xl" aria-hidden>download</span>
+          </button>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="font-semibold">
+            <span className="text-sm text-sky-700 md:hidden">← Volver</span>
+            <span className="hidden text-2xl leading-none text-gray-500 hover:text-gray-900 md:inline">×</span>
           </button>
         </div>
       </header>
 
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       {data && summary && (
-        <div className={loading ? 'space-y-5 opacity-60 transition-opacity' : 'space-y-5 transition-opacity'}>
+        <div className={loading ? 'space-y-4 opacity-60 transition-opacity' : 'space-y-4 transition-opacity'}>
           {/* 1. Salud de la cartera */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             <Indicator label="Capital vigente" value={clp.format(summary.capital)}
               extra={<Delta now={summary.capital} before={before?.capital} inverse />} />
             <Indicator label="Intereses devengados" value={clp.format(summary.interest)}
@@ -248,7 +238,7 @@ export default function AdvancesEvaluationPage({
             )}
           </Panel>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-4">
             {/* 3. Costo financiero */}
             <Panel title="Costo financiero" subtitle="Intereses devengados por mes y proyección si no se liquida.">
               <div className="h-52">
@@ -289,7 +279,7 @@ export default function AdvancesEvaluationPage({
             {/* 4. Concentración */}
             <Panel title="Concentración por productor"
               subtitle={`Los 5 mayores concentran ${pct.format(data.concentration.top5Share)} del capital vigente.`}>
-              <div className="max-h-96 overflow-auto">
+              <div className="max-h-80 overflow-auto">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-white text-left text-gray-500">
                     <tr>
@@ -334,6 +324,7 @@ export default function AdvancesEvaluationPage({
       )}
 
       {!data && loading && <p className="text-sm text-gray-500">Cargando evaluación…</p>}
-    </div>
+      </div>
+    </section>
   );
 }

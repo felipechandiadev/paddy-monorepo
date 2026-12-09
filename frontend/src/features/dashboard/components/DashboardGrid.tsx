@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import LimitsCard from '@/features/purchase-limits/components/LimitsCard';
 import {
+  useOpenAdvancesEvaluation,
   useOpenLimits,
   useOpenPendingReceptions,
   useOpenProducers,
@@ -141,7 +141,7 @@ function MetricCard({
   const [attempt, setAttempt] = useState(0);
   const openPending = useOpenPendingReceptions();
   const openProducers = useOpenProducers();
-  const router = useRouter();
+  const openAdvances = useOpenAdvancesEvaluation();
 
   useEffect(() => {
     if (!restored || scope === null) return;
@@ -195,7 +195,7 @@ function MetricCard({
       : card.id === 'active-advances' && data && scope !== null
         ? {
             label: `Evaluar anticipos: ${card.value(data)} vigentes, ${scopeName}`,
-            onClick: () => router.push(`/paddy/finances/advances/evaluation?scope=${scope}`),
+            onClick: () => openAdvances({ scope, scopeLabel: scopeName }),
           }
       : card.id === 'producers' && data
         ? {

@@ -13,6 +13,9 @@ import AuroraBackground from '@/features/dashboard/components/AuroraBackground';
 import ProducerPanelDetail from '@/features/producers/components/panel/ProducerPanelDetail';
 import ProducersPanel, { ProducersPanelQuery } from '@/features/producers/components/panel/ProducersPanel';
 import type { Producer } from '@/features/producers/types/producers.types';
+import AdvancesEvaluationPanel, {
+  AdvancesEvaluationQuery,
+} from '@/features/advances-evaluation/components/AdvancesEvaluationPanel';
 import LimitDetailPanel, { LimitDetailQuery } from '@/features/purchase-limits/components/LimitDetailPanel';
 import LimitsPanel, { LimitsQuery } from '@/features/purchase-limits/components/LimitsPanel';
 import type { ReceptionListItem } from '../types/receptions.types';
@@ -33,6 +36,10 @@ export const useOpenLimits = () => useContext(OpenLimitsContext);
 const OpenProducersContext = createContext<(query: ProducersPanelQuery) => void>(() => {});
 
 export const useOpenProducers = () => useContext(OpenProducersContext);
+
+const OpenAdvancesContext = createContext<(query: AdvancesEvaluationQuery) => void>(() => {});
+
+export const useOpenAdvancesEvaluation = () => useContext(OpenAdvancesContext);
 
 const DURATION_MS = 350;
 const LIST_WIDTH = 'md:w-[clamp(560px,45vw,760px)]';
@@ -70,6 +77,8 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
   /** Si hay consulta de productores, la columna muestra el listado de productores. */
   const [producers, setProducers] = useState<ProducersPanelQuery | null>(null);
   const [producerSel, setProducerSel] = useState<Producer | null>(null);
+  /** Si hay consulta de anticipos, la columna muestra su evaluación (sin columna de detalle). */
+  const [advances, setAdvances] = useState<AdvancesEvaluationQuery | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -85,6 +94,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setQuery(next);
       setLimits(null);
       setProducers(null);
+      setAdvances(null);
       setSelected(null);
       setOpenCount((count) => count + 1); // recarga la lista en cada apertura
       setColumns(1);
@@ -98,6 +108,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setLimits(next);
       setQuery(null);
       setProducers(null);
+      setAdvances(null);
       setSelected(null);
       setLimitDetail(null);
       setOpenCount((count) => count + 1);
@@ -112,6 +123,23 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
       setProducers(next);
       setQuery(null);
       setLimits(null);
+      setAdvances(null);
+      setSelected(null);
+      setLimitDetail(null);
+      setProducerSel(null);
+      setOpenCount((count) => count + 1);
+      setColumns(1);
+    },
+    [cancelClose],
+  );
+
+  const openAdvances = useCallback(
+    (next: AdvancesEvaluationQuery) => {
+      cancelClose();
+      setAdvances(next);
+      setQuery(null);
+      setLimits(null);
+      setProducers(null);
       setSelected(null);
       setLimitDetail(null);
       setProducerSel(null);
@@ -157,6 +185,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
     <OpenPendingContext.Provider value={open}>
     <OpenLimitsContext.Provider value={openLimits}>
     <OpenProducersContext.Provider value={openProducers}>
+    <OpenAdvancesContext.Provider value={openAdvances}>
       <div ref={containerRef} className="flex h-full overflow-x-auto overflow-y-hidden print:h-auto">
         {/* Se angosta al abrir columnas; sus tarjetas se reacomodan hacia abajo */}
         <div className="relative w-full shrink-0 bg-white [container-type:inline-size] md:w-auto md:min-w-[320px] md:flex-1 md:shrink">
@@ -185,6 +214,11 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
               }}
               onClose={() => closeTo(0)}
             />
+          </Column>
+        )}
+        {columns >= 1 && advances && (
+          <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
+            <AdvancesEvaluationPanel key={openCount} {...advances} onClose={() => closeTo(0)} />
           </Column>
         )}
         {columns >= 1 && producers && (
@@ -238,6 +272,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
           </Column>
         )}
       </div>
+    </OpenAdvancesContext.Provider>
     </OpenProducersContext.Provider>
     </OpenLimitsContext.Provider>
     </OpenPendingContext.Provider>
