@@ -66,8 +66,14 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
   );
 }
 
-export default function AdvancesEvaluationPage({ seasons }: { seasons: AdvanceSeasonOption[] }) {
-  const initial: EvaluationScope = seasons.find((s) => s.isActive)?.id ?? 'historico';
+export default function AdvancesEvaluationPage({
+  seasons,
+  initialScope,
+}: {
+  seasons: AdvanceSeasonOption[];
+  initialScope?: EvaluationScope;
+}) {
+  const initial: EvaluationScope = initialScope ?? seasons.find((s) => s.isActive)?.id ?? 'historico';
   const [scope, setScope] = React.useState<EvaluationScope>(initial);
   const [bucket, setBucket] = React.useState<AgingBucket | null>(null);
   const [alertDays, setAlertDays] = React.useState(90);
