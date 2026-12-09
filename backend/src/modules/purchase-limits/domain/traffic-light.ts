@@ -10,7 +10,7 @@ export const percentOf = (used: number, limit: number) =>
 
 /**
  * Verde bajo el primer corte; amarillo hasta antes del segundo;
- * rojo desde el segundo hasta el 100% inclusive; excedido sobre el 100%.
+ * naranja desde el segundo hasta el 100% inclusive; rojo (excedido) sobre el 100%.
  */
 export function levelFor(percent: number, { warningPct, dangerPct }: Thresholds): LimitLevel {
   if (percent > 100) return 'exceeded';

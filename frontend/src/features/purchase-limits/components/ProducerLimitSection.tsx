@@ -6,26 +6,23 @@ import { fetchSeasons } from '@/features/seasons/actions/fetchSeasons.action';
 import Alert from '@/shared/components/ui/Alert/Alert';
 import { Button } from '@/shared/components/ui/Button/Button';
 import Select from '@/shared/components/ui/Select/Select';
-import { TextField } from '@/shared/components/ui/TextField/TextField';
 import {
   fetchProducerLimit,
   removePurchaseLimit,
   savePurchaseLimit,
 } from '../actions/limits.action';
-import { formatPercent, formatQuantity } from '../format';
-import type { LimitUnit, ProducerLimit } from '../types';
-import TrafficLight from './TrafficLight';
+import { notifyLimitsChanged } from '../events';
+import { formatQuantity } from '../format';
+import type { LimitAmounts, Meters, ProducerLimit } from '../types';
+import LimitInput from './LimitInput';
+import MeterLines from './MeterLines';
+import { useLimitDraft } from './useLimitDraft';
 
 interface Season {
   id: number;
   name: string;
   isActive?: boolean;
 }
-
-const UNIT_OPTIONS = [
-  { id: 'kg', label: 'Kilos' },
-  { id: 'clp', label: 'Pesos' },
-];
 
 /** Sección de la ficha del productor. Edita solo el administrador. */
 export default function ProducerLimitSection({ producerId }: { producerId: number }) {
@@ -73,7 +70,10 @@ export default function ProducerLimitSection({ producerId }: { producerId: numbe
         ? { error: false, text: done }
         : { error: true, text: response.error ?? 'No se pudo guardar' },
     );
-    if (response.success) setVersion((value) => value + 1);
+    if (response.success) {
+      setVersion((value) => value + 1);
+      notifyLimitsChanged();
+    }
   };
 
   const current = data?.seasonId === seasonId ? data : null;
@@ -84,7 +84,7 @@ export default function ProducerLimitSection({ producerId }: { producerId: numbe
       <div className="mb-4">
         <h3 className="text-base font-semibold text-neutral-900">Límite de compra</h3>
         <p className="text-sm text-neutral-500">
-          Opcional y por temporada. Al superarlo se avisa, no se bloquea.
+          Opcionales y por temporada: en kilos, en pesos o ambos. Al superarlos se avisa, no se bloquea.
         </p>
       </div>
 
@@ -118,25 +118,19 @@ export default function ProducerLimitSection({ producerId }: { producerId: numbe
                 Entregado en la temporada: <strong>{formatQuantity(row.usedKg, 'kg')}</strong> ·{' '}
                 <strong>{formatQuantity(row.usedAmount, 'clp')}</strong> sin IVA
               </p>
-              {row.level && row.percent !== null && row.limit ? (
-                <p className="mt-2 flex items-center gap-2 font-semibold">
-                  <TrafficLight level={row.level} percent={row.percent} />
-                  {formatPercent(row.percent)} de {formatQuantity(row.limit.amount, row.limit.unit)}
-                </p>
-              ) : (
-                <p className="mt-2 text-neutral-500">Sin límite definido.</p>
-              )}
+              <div className="mt-2">
+                <MeterLines kg={row.kg} clp={row.clp} />
+              </div>
             </div>
 
             {isAdmin && (
               <LimitForm
-                key={`${seasonId}-${row.limit?.unit}-${row.limit?.amount}`}
-                limit={row.limit}
-                defaultUnit={current.settings.defaultUnit}
-                onSave={(unit, amount) =>
-                  apply(savePurchaseLimit(seasonId, producerId, { unit, amount }), 'Límite guardado')
+                key={`${seasonId}-${row.kg?.limit}-${row.clp?.limit}`}
+                current={row}
+                onSave={(amounts) =>
+                  apply(savePurchaseLimit(seasonId, producerId, amounts), 'Límites guardados')
                 }
-                onRemove={() => apply(removePurchaseLimit(seasonId, producerId), 'Límite quitado')}
+                onRemove={() => apply(removePurchaseLimit(seasonId, producerId), 'Límites quitados')}
               />
             )}
           </>
@@ -147,23 +141,16 @@ export default function ProducerLimitSection({ producerId }: { producerId: numbe
 }
 
 function LimitForm({
-  limit,
-  defaultUnit,
+  current,
   onSave,
   onRemove,
 }: {
-  limit: ProducerLimit['row']['limit'];
-  defaultUnit: LimitUnit;
-  onSave: (unit: LimitUnit, amount: number) => Promise<void>;
+  current: Meters;
+  onSave: (amounts: LimitAmounts) => Promise<void>;
   onRemove: () => Promise<void>;
 }) {
-  const [unit, setUnit] = useState<LimitUnit>(limit?.unit ?? defaultUnit);
-  const [digits, setDigits] = useState(limit ? String(Math.round(limit.amount)) : '');
+  const draft = useLimitDraft(current);
   const [busy, setBusy] = useState(false);
-
-  const amount = Number(digits);
-  const changed =
-    amount > 0 && (!limit || unit !== limit.unit || amount !== Math.round(limit.amount));
 
   const run = async (change: () => Promise<void>) => {
     setBusy(true);
@@ -176,35 +163,35 @@ function LimitForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (changed && !busy) void run(() => onSave(unit, amount));
+        if (draft.changed && !busy) void run(() => onSave(draft.amounts));
       }}
     >
       <div className="grid gap-4 md:grid-cols-2">
-        <Select
-          label="Unidad"
-          options={UNIT_OPTIONS}
-          value={unit}
-          onChange={(value) => value !== null && setUnit(value as LimitUnit)}
-          data-test-id="limit-unit"
-        />
-        <TextField
-          label={unit === 'kg' ? 'Límite (kg)' : 'Límite ($)'}
-          value={digits ? amount.toLocaleString('es-CL') : ''}
-          onChange={(event) => setDigits(event.target.value.replace(/\D/g, '').slice(0, 12))}
-          inputMode="numeric"
+        <LimitInput
+          label="Límite en kilos"
+          digits={draft.kgDigits}
+          onChange={draft.setKg}
           disabled={busy}
-          data-test-id="limit-amount"
+          data-test-id="limit-kg"
+        />
+        <LimitInput
+          label="Límite en pesos"
+          digits={draft.clpDigits}
+          onChange={draft.setClp}
+          disabled={busy}
+          data-test-id="limit-clp"
         />
       </div>
+      <p className="text-xs text-neutral-500">Deja un campo vacío para no usar ese límite.</p>
 
       <div className="flex justify-end gap-2 border-t border-gray-200 pt-4">
-        {limit && (
+        {(current.kg || current.clp) && (
           <Button type="button" variant="outlined" disabled={busy} onClick={() => void run(onRemove)}>
-            Quitar límite
+            Quitar límites
           </Button>
         )}
-        <Button type="submit" variant="primary" loading={busy} disabled={!changed}>
-          Guardar límite
+        <Button type="submit" variant="primary" loading={busy} disabled={!draft.changed}>
+          Guardar límites
         </Button>
       </div>
     </form>

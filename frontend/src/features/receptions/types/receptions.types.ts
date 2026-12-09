@@ -22,6 +22,7 @@ export interface Reception {
 export interface ReceptionListItem {
   id: number;
   producerId?: number;
+  seasonId?: number;
   producer: string;
   season?: string;
   rut?: string;

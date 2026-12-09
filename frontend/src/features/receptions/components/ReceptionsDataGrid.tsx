@@ -15,6 +15,8 @@ import {
   ReceptionAnalysis,
   ReceptionListItem,
 } from '../types/receptions.types';
+import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
 import CreateReceptionDialog from './CreateReceptionDialog';
 import ReceptionToPrint from './ReceptionToPrint';
 
@@ -319,6 +321,12 @@ const ReceptionsDataGrid: React.FC<ReceptionsDataGridProps> = ({
     }
   }, [resolveDownloadFileName, searchParams]);
 
+  // Cada fila usa el semáforo de su propia temporada
+  const limitOf = useLimitStatus(
+    receptions.map((reception) => reception.seasonId ?? null),
+    receptions,
+  );
+
   const columns = React.useMemo<DataGridColumn[]>(
     () => [
       {
@@ -347,8 +355,17 @@ const ReceptionsDataGrid: React.FC<ReceptionsDataGridProps> = ({
       {
         field: 'producer',
         headerName: 'Productor',
-        width: 200,
+        width: 220,
         sortable: true,
+        renderCell: ({ row, value }) => {
+          const status = limitOf(row.producerId, row.seasonId);
+          return (
+            <span className="inline-flex items-center gap-2">
+              {status && <TrafficLight kg={status.kg} clp={status.clp} />}
+              {value}
+            </span>
+          );
+        },
       },
       {
         field: 'rut',
@@ -527,7 +544,7 @@ const ReceptionsDataGrid: React.FC<ReceptionsDataGridProps> = ({
         },
       },
     ],
-    [currencyFormatter, formatWeightValue, handleEdit, handlePrint, openDeleteDialog, can],
+    [limitOf, currencyFormatter, formatWeightValue, handleEdit, handlePrint, openDeleteDialog, can],
   );
 
   return (

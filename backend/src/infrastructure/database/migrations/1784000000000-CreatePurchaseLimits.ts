@@ -10,8 +10,8 @@ export class CreatePurchaseLimits1784000000000 implements MigrationInterface {
         \`updatedAt\` timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
         \`producerId\` int NOT NULL,
         \`seasonId\` int NOT NULL,
-        \`unit\` varchar(3) NOT NULL,
-        \`amount\` decimal(18,2) NOT NULL,
+        \`kgAmount\` decimal(18,2) NULL,
+        \`clpAmount\` decimal(18,2) NULL,
         PRIMARY KEY (\`id\`),
         UNIQUE KEY \`idx_purchase_limit_producer_season\` (\`producerId\`, \`seasonId\`)
       ) ENGINE=InnoDB
@@ -21,7 +21,6 @@ export class CreatePurchaseLimits1784000000000 implements MigrationInterface {
         \`id\` int NOT NULL,
         \`warningPct\` int NOT NULL DEFAULT 60,
         \`dangerPct\` int NOT NULL DEFAULT 85,
-        \`defaultUnit\` varchar(3) NOT NULL DEFAULT 'kg',
         PRIMARY KEY (\`id\`)
       ) ENGINE=InnoDB
     `);

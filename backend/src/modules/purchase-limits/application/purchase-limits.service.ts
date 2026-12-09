@@ -1,19 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { Season } from '@modules/configuration/domain/configuration.entity';
 import { Reception } from '@modules/operations/domain/operations.entity';
 import { Producer } from '@modules/producers/domain/producer.entity';
 import { ReceptionStatusEnum } from '@shared/enums';
-import {
-  PurchaseLimit,
-  PurchaseLimitSettings,
-  PurchaseLimitUnit,
-} from '../domain/purchase-limit.entity';
-import { levelFor, percentOf } from '../domain/traffic-light';
+import { PurchaseLimit, PurchaseLimitSettings } from '../domain/purchase-limit.entity';
+import { levelFor, percentOf, Thresholds } from '../domain/traffic-light';
 import { SetPurchaseLimitDto, UpdateSettingsDto } from '../dto/purchase-limits.dto';
 
-const DEFAULT_SETTINGS = { id: 1, warningPct: 60, dangerPct: 85, defaultUnit: 'kg' as const };
+const DEFAULT_SETTINGS = { id: 1, warningPct: 60, dangerPct: 85 };
 
 interface Usage {
   kg: number;
@@ -21,7 +17,14 @@ interface Usage {
 }
 
 const NO_USAGE: Usage = { kg: 0, amount: 0 };
-const inUnit = (usage: Usage, unit: PurchaseLimitUnit) => (unit === 'kg' ? usage.kg : usage.amount);
+
+/** Estado de un límite (kg o pesos) para un valor acumulado. null si no hay límite. */
+function meter(value: number, limit: number | null | undefined, thresholds: Thresholds) {
+  if (limit === null || limit === undefined) return null;
+  const amount = Number(limit);
+  const percent = percentOf(value, amount);
+  return { limit: amount, value, percent, level: levelFor(percent, thresholds) };
+}
 
 @Injectable()
 export class PurchaseLimitsService {
@@ -59,7 +62,7 @@ export class PurchaseLimitsService {
     return { seasonId, settings, row: rows[0] };
   }
 
-  /** Todos los productores con su límite y lo entregado en la temporada. */
+  /** Todos los productores con sus límites y lo entregado en la temporada. */
   async getSeasonOverview(seasonId: number, producerId?: number) {
     await this.requireSeason(seasonId);
     const [producers, limits, settings, season, historic] = await Promise.all([
@@ -81,7 +84,6 @@ export class PurchaseLimitsService {
         const used = season.get(producer.id) ?? NO_USAGE;
         const total = historic.get(producer.id) ?? NO_USAGE;
         const limit = limitByProducer.get(producer.id);
-        const percent = limit ? percentOf(inUnit(used, limit.unit), Number(limit.amount)) : null;
 
         return {
           producerId: producer.id,
@@ -91,15 +93,50 @@ export class PurchaseLimitsService {
           usedAmount: used.amount,
           historicKg: total.kg,
           historicAmount: total.amount,
-          limit: limit ? { unit: limit.unit, amount: Number(limit.amount) } : null,
-          percent,
-          level: percent === null ? null : levelFor(percent, settings),
+          kg: meter(used.kg, limit?.kgAmount, settings),
+          clp: meter(used.amount, limit?.clpAmount, settings),
         };
       }),
     };
   }
 
-  /** Cómo queda el límite del productor si se recibe esta carga. No bloquea. */
+  /** Solo los productores con algún límite: para los semáforos y la tarjeta del panel. */
+  async getStatus(requestedSeasonId?: number) {
+    const seasonId = requestedSeasonId ?? (await this.activeSeasonId()) ?? null;
+    const settings = await this.getSettings();
+    if (!seasonId) return { seasonId, settings, rows: [] };
+
+    const limits = await this.limits.find({ where: { seasonId } });
+    if (limits.length === 0) return { seasonId, settings, rows: [] };
+
+    const [producers, usage] = await Promise.all([
+      this.producers.find({
+        where: { id: In(limits.map((limit) => limit.producerId)), deletedAt: IsNull() },
+      }),
+      this.usageByProducer({ seasonId }),
+    ]);
+    const limitByProducer = new Map(limits.map((limit) => [limit.producerId, limit]));
+
+    return {
+      seasonId,
+      settings,
+      rows: producers.map((producer) => {
+        const used = usage.get(producer.id) ?? NO_USAGE;
+        const limit = limitByProducer.get(producer.id)!;
+        return {
+          producerId: producer.id,
+          name: producer.name,
+          rut: producer.rut,
+          usedKg: used.kg,
+          usedAmount: used.amount,
+          kg: meter(used.kg, limit.kgAmount, settings),
+          clp: meter(used.amount, limit.clpAmount, settings),
+        };
+      }),
+    };
+  }
+
+  /** Cómo quedan los límites del productor si se recibe esta carga. No bloquea. */
   async evaluate(input: {
     producerId: number;
     kg: number;
@@ -107,17 +144,18 @@ export class PurchaseLimitsService {
     seasonId?: number;
     excludeReceptionId?: number;
   }) {
+    const none = { kg: null, clp: null };
     // Al editar se compara con la temporada de esa recepción, no con la activa
     const edited = input.excludeReceptionId
       ? await this.receptions.findOne({ where: { id: input.excludeReceptionId } })
       : null;
     const seasonId = input.seasonId ?? edited?.seasonId ?? (await this.activeSeasonId());
-    if (!seasonId) return { limit: null };
+    if (!seasonId) return none;
 
     const limit = await this.limits.findOne({
       where: { producerId: input.producerId, seasonId },
     });
-    if (!limit) return { limit: null };
+    if (!limit) return none;
 
     const [settings, usage] = await Promise.all([
       this.getSettings(),
@@ -127,18 +165,15 @@ export class PurchaseLimitsService {
         excludeReceptionId: input.excludeReceptionId,
       }),
     ]);
-    const amount = Number(limit.amount);
-    const used = inUnit(usage.get(input.producerId) ?? NO_USAGE, limit.unit);
-    const incoming = inUnit({ kg: input.kg, amount: Math.round(input.kg * input.price) }, limit.unit);
-    const state = (value: number) => {
-      const percent = percentOf(value, amount);
-      return { value, percent, level: levelFor(percent, settings) };
+    const used = usage.get(input.producerId) ?? NO_USAGE;
+    const project = (before: number, incoming: number, amount: number | null) => {
+      const after = meter(before + incoming, amount, settings);
+      return after && { ...after, before, incoming };
     };
 
     return {
-      limit: { unit: limit.unit, amount },
-      before: state(used),
-      after: state(used + incoming),
+      kg: project(used.kg, input.kg, limit.kgAmount),
+      clp: project(used.amount, Math.round(input.kg * input.price), limit.clpAmount),
     };
   }
 
@@ -151,6 +186,10 @@ export class PurchaseLimitsService {
       throw new NotFoundException(`Productor con ID ${producerId} no encontrado`);
     }
 
+    // Sin ninguno de los dos no queda registro
+    if (dto.kgAmount === null && dto.clpAmount === null) {
+      return this.removeLimit(seasonId, producerId);
+    }
     await this.limits.upsert({ seasonId, producerId, ...dto }, ['producerId', 'seasonId']);
     return { seasonId, producerId, ...dto };
   }
@@ -173,7 +212,7 @@ export class PurchaseLimitsService {
     const existing = new Set(current.map((limit) => limit.producerId));
     const missing = source
       .filter((limit) => !existing.has(limit.producerId))
-      .map(({ producerId, unit, amount }) => ({ producerId, unit, amount, seasonId }));
+      .map(({ producerId, kgAmount, clpAmount }) => ({ producerId, kgAmount, clpAmount, seasonId }));
 
     if (missing.length > 0) {
       await this.limits.insert(missing);

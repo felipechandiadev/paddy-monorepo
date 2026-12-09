@@ -2,7 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useOpenPendingReceptions } from '@/features/receptions/components/DashboardSlider';
+import LimitsCard from '@/features/purchase-limits/components/LimitsCard';
+import {
+  useOpenLimits,
+  useOpenPendingReceptions,
+} from '@/features/receptions/components/DashboardSlider';
 import { fetchDashboardMetrics } from '../actions/metrics.action';
 import type { DashboardMetrics, DashboardScope, MetricsResult, SeasonOption } from '../types';
 import { CardDefinition, CARDS } from './cards';
@@ -11,7 +15,8 @@ import styles from './dashboard.module.css';
 import { useCardOrder } from './useCardOrder';
 
 const CACHE_MS = 60_000;
-const DEFAULT_ORDER = CARDS.map((card) => card.id);
+// La tarjeta de límites tiene su propia consulta; va después de las pendientes
+const DEFAULT_ORDER = CARDS.flatMap((card) => (card.id === 'pending' ? [card.id, 'limits'] : [card.id]));
 type Loader = (scope: DashboardScope) => Promise<MetricsResult>;
 
 const scopeListeners = new Set<() => void>();
@@ -63,19 +68,31 @@ export default function DashboardGrid({ seasons, activeSeasonId, loadMetrics = f
   );
 
   const { order, draggingId, handleProps, gridRef, slotRef } = useCardOrder(DEFAULT_ORDER);
+  const openLimits = useOpenLimits();
+  const dragFor = (id: string) => ({ id, active: draggingId === id, handleProps: handleProps(id) });
 
   return (
     <section ref={gridRef} className={styles.grid} aria-label="Indicadores">
-      {order.map((id) => (
-        <MetricCard
-          key={id}
-          card={CARDS.find((card) => card.id === id)!}
-          drag={{ id, active: draggingId === id, handleProps: handleProps(id) }}
-          seasons={seasons}
-          activeSeasonId={activeSeasonId}
-          load={load}
-        />
-      ))}
+      {order.map((id) =>
+        id === 'limits' ? (
+          <LimitsCard
+            key={id}
+            drag={dragFor(id)}
+            seasons={seasons}
+            activeSeasonId={activeSeasonId}
+            onOpen={openLimits}
+          />
+        ) : (
+          <MetricCard
+            key={id}
+            card={CARDS.find((card) => card.id === id)!}
+            drag={dragFor(id)}
+            seasons={seasons}
+            activeSeasonId={activeSeasonId}
+            load={load}
+          />
+        ),
+      )}
       <div ref={slotRef} className={styles.slot} aria-hidden />
     </section>
   );

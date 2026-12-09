@@ -45,6 +45,11 @@ export class PurchaseLimitsController {
     return this.service.getSeasonOverview(seasonId);
   }
 
+  @Get('status')
+  getStatus(@Query('seasonId') seasonId?: string) {
+    return this.service.getStatus(toNumber(seasonId, 'seasonId'));
+  }
+
   @Get('evaluate')
   evaluate(
     @Query('producerId') producerId?: string,

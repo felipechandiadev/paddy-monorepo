@@ -1,28 +1,40 @@
-export type LimitUnit = 'kg' | 'clp';
+export type LimitKind = 'kg' | 'clp';
 export type LimitLevel = 'ok' | 'warning' | 'danger' | 'exceeded';
 
 export interface LimitSettings {
   warningPct: number;
   dangerPct: number;
-  defaultUnit: LimitUnit;
 }
 
-export interface Limit {
-  unit: LimitUnit;
-  amount: number;
+/** Los dos límites que se pueden definir; null = sin ese límite. */
+export interface LimitAmounts {
+  kgAmount: number | null;
+  clpAmount: number | null;
 }
 
-export interface LimitRow {
+export interface Meter {
+  limit: number;
+  value: number;
+  percent: number;
+  level: LimitLevel;
+}
+
+export interface Meters {
+  kg: Meter | null;
+  clp: Meter | null;
+}
+
+export interface StatusRow extends Meters {
   producerId: number;
   name: string;
   rut: string;
   usedKg: number;
   usedAmount: number;
+}
+
+export interface LimitRow extends StatusRow {
   historicKg: number;
   historicAmount: number;
-  limit: Limit | null;
-  percent: number | null;
-  level: LimitLevel | null;
 }
 
 export interface LimitOverview {
@@ -31,22 +43,23 @@ export interface LimitOverview {
   rows: LimitRow[];
 }
 
+export interface LimitStatus {
+  seasonId: number | null;
+  settings: LimitSettings;
+  rows: StatusRow[];
+}
+
 export interface ProducerLimit {
   seasonId: number;
   settings: LimitSettings;
   row: LimitRow;
 }
 
-interface LimitState {
-  value: number;
-  percent: number;
-  level: LimitLevel;
-}
+export type ProjectedMeter = Meter & { before: number; incoming: number };
 
 export interface LimitEvaluation {
-  limit: Limit | null;
-  before?: LimitState;
-  after?: LimitState;
+  kg: ProjectedMeter | null;
+  clp: ProjectedMeter | null;
 }
 
 export interface EvaluateInput {

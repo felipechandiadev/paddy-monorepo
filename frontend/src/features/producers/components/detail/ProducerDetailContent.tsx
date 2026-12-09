@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { fetchProducerPendingBalance, fetchProducerReceptions } from '../../actions/producers.action';
 import { Producer, ProducerPendingBalance } from '../../types/producers.types';
 import ProducerInfoSection from './ProducerInfoSection';
+import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
+import { describeMeters } from '@/features/purchase-limits/format';
 import ProducerLimitSection from '@/features/purchase-limits/components/ProducerLimitSection';
 import BankAccountsSection from './BankAccountsSection';
 import ReceptionsSection from './ReceptionsSection';
@@ -22,6 +25,7 @@ export default function ProducerDetailContent({
   onProducerUpdate,
 }: ProducerDetailContentProps) {
   const [activeTab, setActiveTab] = useState<TabType>('info');
+  const limitStatus = useLimitStatus([null])(Number(initialProducer.id));
   const [producer, setProducer] = useState<Producer>(initialProducer);
   const [pendingBalanceData, setPendingBalanceData] = useState<ProducerPendingBalance | null>(null);
   const [isLoadingPendingBalance, setIsLoadingPendingBalance] = useState(false);
@@ -217,6 +221,12 @@ export default function ProducerDetailContent({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-2xl font-bold text-neutral-900">{producer.name}</h2>
+              {limitStatus && (
+                <span className="inline-flex items-center gap-2 text-sm font-semibold text-neutral-700">
+                  <TrafficLight kg={limitStatus.kg} clp={limitStatus.clp} size={24} />
+                  {describeMeters(limitStatus)}
+                </span>
+              )}
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
                   producer.isActive

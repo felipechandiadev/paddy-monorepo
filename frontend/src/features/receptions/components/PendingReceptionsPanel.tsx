@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { fetchLimitOverview } from '@/features/purchase-limits/actions/limits.action';
 import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
-import type { LimitRow } from '@/features/purchase-limits/types';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
 import { fetchReceptions } from '../actions/fetch.action';
 import type { ReceptionListItem } from '../types/receptions.types';
 import { exportPendingReceptions } from '../utils/exportPendingReceptions';
@@ -85,33 +84,14 @@ export function PendingReceptionsList({
   }, [load]);
 
   // El límite es por temporada: en Histórico no hay semáforo
-  const [limits, setLimits] = useState<{ seasonId: number; byProducer: Map<number, LimitRow> }>();
-  useEffect(() => {
-    if (!seasonId) return;
-    let cancelled = false;
-    void fetchLimitOverview(seasonId)
-      .then((response) => {
-        if (cancelled || !response.success) return;
-        const byProducer = new Map(response.data.rows.map((row) => [row.producerId, row]));
-        setLimits({ seasonId, byProducer });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [seasonId]);
-
+  const limitOf = useLimitStatus(seasonId ? [seasonId] : []);
   const lightFor = (producerId?: number) => {
-    const row =
-      limits && limits.seasonId === seasonId && producerId
-        ? limits.byProducer.get(producerId)
-        : undefined;
-    if (!row?.level || row.percent === null) return null;
-    return (
-      <span className="mr-2 inline-flex align-middle">
-        <TrafficLight level={row.level} percent={row.percent} />
+    const status = seasonId ? limitOf(producerId, seasonId) : undefined;
+    return status ? (
+      <span className="mr-2">
+        <TrafficLight kg={status.kg} clp={status.clp} />
       </span>
-    );
+    ) : null;
   };
 
   const filtered = useMemo(() => {

@@ -1,14 +1,20 @@
-import { IsIn, IsInt, IsNumber, IsPositive, Max, Min } from 'class-validator';
-import type { PurchaseLimitUnit } from '../domain/purchase-limit.entity';
+import { IsInt, IsNumber, IsPositive, Max, Min, ValidateIf } from 'class-validator';
 
+const MAX_AMOUNT = 1_000_000_000_000;
+
+/** Cada límite es un número positivo, o null para no tenerlo. */
 export class SetPurchaseLimitDto {
-  @IsIn(['kg', 'clp'])
-  unit: PurchaseLimitUnit;
-
+  @ValidateIf((_, value) => value !== null)
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  @Max(1_000_000_000_000)
-  amount: number;
+  @Max(MAX_AMOUNT)
+  kgAmount: number | null;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(MAX_AMOUNT)
+  clpAmount: number | null;
 }
 
 export class UpdateSettingsDto {
@@ -21,9 +27,6 @@ export class UpdateSettingsDto {
   @Min(2)
   @Max(100)
   dangerPct: number;
-
-  @IsIn(['kg', 'clp'])
-  defaultUnit: PurchaseLimitUnit;
 }
 
 export class CopyLimitsDto {

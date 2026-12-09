@@ -8,9 +8,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type PurchaseLimitUnit = 'kg' | 'clp';
-
-/** Límite de compra de un productor en una temporada. */
+/** Límites de compra de un productor en una temporada: en kg, en pesos o ambos. */
 @Entity('purchase_limits')
 @Index('idx_purchase_limit_producer_season', ['producerId', 'seasonId'], { unique: true })
 export class PurchaseLimit {
@@ -29,14 +27,14 @@ export class PurchaseLimit {
   @Column({ type: 'int' })
   seasonId: number;
 
-  @Column({ type: 'varchar', length: 3 })
-  unit: PurchaseLimitUnit;
+  @Column({ type: 'decimal', precision: 18, scale: 2, nullable: true })
+  kgAmount: number | null;
 
-  @Column({ type: 'decimal', precision: 18, scale: 2 })
-  amount: number;
+  @Column({ type: 'decimal', precision: 18, scale: 2, nullable: true })
+  clpAmount: number | null;
 }
 
-/** Cortes del semáforo y unidad por defecto. Una sola fila (id = 1). */
+/** Cortes del semáforo. Una sola fila (id = 1). */
 @Entity('purchase_limit_settings')
 export class PurchaseLimitSettings {
   @PrimaryColumn({ type: 'int' })
@@ -47,7 +45,4 @@ export class PurchaseLimitSettings {
 
   @Column({ type: 'int', default: 85 })
   dangerPct: number;
-
-  @Column({ type: 'varchar', length: 3, default: 'kg' })
-  defaultUnit: PurchaseLimitUnit;
 }

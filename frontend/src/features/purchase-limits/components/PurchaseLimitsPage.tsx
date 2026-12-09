@@ -2,10 +2,25 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePermissions } from '@/providers/PermissionsProvider';
-import * as limitActions from '../actions/limits.action';
-import { formatQuantity, formatPercent } from '../format';
-import type { LimitOverview, LimitRow, LimitSettings, LimitUnit } from '../types';
-import TrafficLight from './TrafficLight';
+import Alert from '@/shared/components/ui/Alert/Alert';
+import { Button } from '@/shared/components/ui/Button/Button';
+import IconButton from '@/shared/components/ui/IconButton/IconButton';
+import Select from '@/shared/components/ui/Select/Select';
+import Switch from '@/shared/components/ui/Switch/Switch';
+import { TextField } from '@/shared/components/ui/TextField/TextField';
+import {
+  copyPurchaseLimits,
+  fetchLimitOverview,
+  removePurchaseLimit,
+  saveLimitSettings,
+  savePurchaseLimit,
+} from '../actions/limits.action';
+import { notifyLimitsChanged } from '../events';
+import { formatPercent, formatQuantity } from '../format';
+import type { LimitAmounts, LimitOverview, LimitRow, LimitSettings } from '../types';
+import LimitInput from './LimitInput';
+import TrafficLight, { LEVEL_COLOR } from './TrafficLight';
+import { useLimitDraft } from './useLimitDraft';
 
 export interface SeasonChoice {
   id: number;
@@ -13,25 +28,7 @@ export interface SeasonChoice {
   isActive?: boolean;
 }
 
-type Actions = Pick<
-  typeof limitActions,
-  | 'fetchLimitOverview'
-  | 'savePurchaseLimit'
-  | 'removePurchaseLimit'
-  | 'saveLimitSettings'
-  | 'copyPurchaseLimits'
->;
-
-interface Props {
-  seasons: SeasonChoice[];
-  actions?: Actions;
-}
-
-const inputClass = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm';
-const buttonClass =
-  'rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-40';
-
-export default function PurchaseLimitsPage({ seasons, actions = limitActions }: Props) {
+export default function PurchaseLimitsPage({ seasons }: { seasons: SeasonChoice[] }) {
   const { isAdmin } = usePermissions();
   const [seasonId, setSeasonId] = useState(
     () => (seasons.find((season) => season.isActive) ?? seasons[0])?.id ?? 0,
@@ -46,7 +43,7 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
   useEffect(() => {
     if (!seasonId) return;
     let cancelled = false;
-    void actions.fetchLimitOverview(seasonId).then((response) => {
+    void fetchLimitOverview(seasonId).then((response) => {
       if (cancelled) return;
       if (response.success) setOverview(response.data);
       else setMessage({ error: true, text: response.error });
@@ -54,7 +51,7 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
     return () => {
       cancelled = true;
     };
-  }, [seasonId, version, actions]);
+  }, [seasonId, version]);
 
   /** Ejecuta un cambio, muestra el resultado y vuelve a leer la tabla. */
   const run = useCallback(
@@ -66,7 +63,10 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
           ? { error: false, text: done }
           : { error: true, text: response.error ?? 'No se pudo guardar' },
       );
-      if (response.success) setVersion((current) => current + 1);
+      if (response.success) {
+        setVersion((current) => current + 1);
+        notifyLimitsChanged();
+      }
     },
     [],
   );
@@ -79,44 +79,40 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
   const term = search.trim().toLowerCase();
   const rows = (current?.rows ?? []).filter(
     (row) =>
-      (!onlyLimited || row.limit) &&
+      (!onlyLimited || row.kg || row.clp) &&
       (!term || `${row.name} ${row.rut}`.toLowerCase().includes(term)),
   );
-  const limited = current?.rows.filter((row) => row.limit).length ?? 0;
+  const limited = current?.rows.filter((row) => row.kg || row.clp).length ?? 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Temporada
-          <select
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="w-64">
+          <Select
+            label="Temporada"
+            options={seasons.map((season) => ({ id: season.id, label: season.name }))}
             value={seasonId}
-            onChange={(event) => {
-              setSeasonId(Number(event.target.value));
+            onChange={(value) => {
+              if (value === null) return;
+              setSeasonId(Number(value));
               setMessage(null);
             }}
-            className={inputClass}
-          >
-            {seasons.map((season) => (
-              <option key={season.id} value={season.id}>
-                {season.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         {isAdmin && seasons.length > 1 && (
           <CopyForm
             key={seasonId}
             seasons={seasons.filter((season) => season.id !== seasonId)}
             onCopy={async (fromSeasonId) => {
               setMessage(null);
-              const response = await actions.copyPurchaseLimits(seasonId, fromSeasonId);
+              const response = await copyPurchaseLimits(seasonId, fromSeasonId);
               if (!response.success) {
                 setMessage({ error: true, text: response.error });
                 return;
               }
               setMessage({ error: false, text: `Límites copiados: ${response.data.copied}` });
               setVersion((value) => value + 1);
+              notifyLimitsChanged();
             }}
           />
         )}
@@ -124,35 +120,26 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
 
       {isAdmin && current && (
         <SettingsForm
-          key={`${current.settings.warningPct}-${current.settings.dangerPct}-${current.settings.defaultUnit}`}
+          key={`${current.settings.warningPct}-${current.settings.dangerPct}`}
           settings={current.settings}
-          onSave={(settings) => run(actions.saveLimitSettings(settings), 'Semáforo actualizado')}
+          onSave={(settings) => run(saveLimitSettings(settings), 'Semáforo actualizado')}
         />
       )}
 
-      {message && (
-        <p role="status" className={`text-sm font-semibold ${message.error ? 'text-red-700' : 'text-emerald-700'}`}>
-          {message.text}
-        </p>
-      )}
+      {message && <Alert variant={message.error ? 'error' : 'success'}>{message.text}</Alert>}
 
       <section className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex flex-wrap items-center gap-4 border-b border-gray-200 p-4 text-sm">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar productor o RUT"
-            className={`min-w-64 flex-1 ${inputClass}`}
-          />
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={onlyLimited} onChange={(e) => setOnlyLimited(e.target.checked)} />
-            Solo con límite ({limited})
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={showHistoric} onChange={(e) => setShowHistoric(e.target.checked)} />
-            Mostrar histórico
-          </label>
+        <div className="flex flex-wrap items-center gap-6 border-b border-gray-200 p-4">
+          <div className="min-w-64 flex-1">
+            <TextField
+              label="Buscar productor o RUT"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              startIcon="search"
+            />
+          </div>
+          <Switch label={`Solo con límite (${limited})`} labelPosition="right" checked={onlyLimited} onChange={setOnlyLimited} />
+          <Switch label="Mostrar histórico" labelPosition="right" checked={showHistoric} onChange={setShowHistoric} />
         </div>
 
         {!current ? (
@@ -165,32 +152,31 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
               <thead className="border-b border-gray-200 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-4 py-2">Productor</th>
-                  <th className="px-3 py-2 text-right">Entregado (kg)</th>
-                  <th className="px-3 py-2 text-right">Entregado ($ sin IVA)</th>
-                  {showHistoric && <th className="px-3 py-2 text-right">Histórico (kg)</th>}
-                  {showHistoric && <th className="px-3 py-2 text-right">Histórico ($)</th>}
-                  <th className="px-3 py-2">Límite de la temporada</th>
+                  <th className="px-3 py-2 text-right">Entregado</th>
+                  {showHistoric && <th className="px-3 py-2 text-right">Histórico</th>}
+                  <th className="px-3 py-2">Límite en kilos</th>
+                  <th className="px-3 py-2">Límite en pesos (sin IVA)</th>
                   <th className="px-4 py-2">Uso</th>
+                  {isAdmin && <th className="px-4 py-2" />}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <ProducerRow
-                    key={`${seasonId}-${row.producerId}-${row.limit?.unit}-${row.limit?.amount}`}
+                    key={`${seasonId}-${row.producerId}-${row.kg?.limit}-${row.clp?.limit}`}
                     row={row}
-                    defaultUnit={current.settings.defaultUnit}
                     editable={isAdmin}
                     showHistoric={showHistoric}
-                    onSave={(unit, amount) =>
+                    onSave={(amounts) =>
                       run(
-                        actions.savePurchaseLimit(seasonId, row.producerId, { unit, amount }),
-                        `Límite de ${row.name} guardado`,
+                        savePurchaseLimit(seasonId, row.producerId, amounts),
+                        `Límites de ${row.name} guardados`,
                       )
                     }
                     onRemove={() =>
                       run(
-                        actions.removePurchaseLimit(seasonId, row.producerId),
-                        `Límite de ${row.name} quitado`,
+                        removePurchaseLimit(seasonId, row.producerId),
+                        `Límites de ${row.name} quitados`,
                       )
                     }
                   />
@@ -206,31 +192,57 @@ export default function PurchaseLimitsPage({ seasons, actions = limitActions }: 
 
 function ProducerRow({
   row,
-  defaultUnit,
   editable,
   showHistoric,
   onSave,
   onRemove,
 }: {
   row: LimitRow;
-  defaultUnit: LimitUnit;
   editable: boolean;
   showHistoric: boolean;
-  onSave: (unit: LimitUnit, amount: number) => Promise<void>;
+  onSave: (amounts: LimitAmounts) => Promise<void>;
   onRemove: () => Promise<void>;
 }) {
-  const [unit, setUnit] = useState<LimitUnit>(row.limit?.unit ?? defaultUnit);
-  const [digits, setDigits] = useState(row.limit ? String(Math.round(row.limit.amount)) : '');
+  const draft = useLimitDraft(row);
   const [busy, setBusy] = useState(false);
-
-  const amount = Number(digits);
-  const changed =
-    amount > 0 && (!row.limit || unit !== row.limit.unit || amount !== Math.round(row.limit.amount));
 
   const apply = async (change: () => Promise<void>) => {
     setBusy(true);
     await change();
     setBusy(false);
+  };
+  const save = () => {
+    if (draft.changed && !busy) void apply(() => onSave(draft.amounts));
+  };
+
+  const quantities = (kg: number, amount: number) => (
+    <>
+      <span className="block">{formatQuantity(kg, 'kg')}</span>
+      <span className="block text-gray-500">{formatQuantity(amount, 'clp')}</span>
+    </>
+  );
+
+  const field = (kind: 'kg' | 'clp') => {
+    const meter = row[kind];
+    if (!editable) return meter ? formatQuantity(meter.limit, kind) : 'Sin límite';
+    return (
+      <form
+        className="w-40"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <LimitInput
+          compact
+          label={kind === 'kg' ? 'Kilos' : 'Pesos'}
+          digits={kind === 'kg' ? draft.kgDigits : draft.clpDigits}
+          onChange={kind === 'kg' ? draft.setKg : draft.setClp}
+          disabled={busy}
+          data-test-id={`row-${kind}-${row.producerId}`}
+        />
+      </form>
+    );
   };
 
   return (
@@ -239,70 +251,42 @@ function ProducerRow({
         <span className="block font-medium">{row.name}</span>
         <span className="text-xs text-gray-500">{row.rut}</span>
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right">{formatQuantity(row.usedKg, 'kg')}</td>
-      <td className="whitespace-nowrap px-3 py-2 text-right">{formatQuantity(row.usedAmount, 'clp')}</td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">{quantities(row.usedKg, row.usedAmount)}</td>
       {showHistoric && (
-        <td className="whitespace-nowrap px-3 py-2 text-right">{formatQuantity(row.historicKg, 'kg')}</td>
+        <td className="whitespace-nowrap px-3 py-2 text-right">
+          {quantities(row.historicKg, row.historicAmount)}
+        </td>
       )}
-      {showHistoric && (
-        <td className="whitespace-nowrap px-3 py-2 text-right">{formatQuantity(row.historicAmount, 'clp')}</td>
-      )}
-      <td className="px-3 py-2">
-        {editable ? (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (changed) void apply(() => onSave(unit, amount));
-            }}
-          >
-            <input
-              inputMode="numeric"
-              value={digits ? amount.toLocaleString('es-CL') : ''}
-              onChange={(event) => setDigits(event.target.value.replace(/\D/g, '').slice(0, 12))}
-              placeholder="Sin límite"
-              aria-label={`Límite de ${row.name}`}
-              className={`w-36 text-right ${inputClass}`}
-            />
-            <select
-              value={unit}
-              onChange={(event) => setUnit(event.target.value as LimitUnit)}
-              aria-label={`Unidad del límite de ${row.name}`}
-              className={inputClass}
-            >
-              <option value="kg">kg</option>
-              <option value="clp">$</option>
-            </select>
-            <button type="submit" disabled={!changed || busy} className={buttonClass}>
-              Guardar
-            </button>
-            {row.limit && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void apply(onRemove)}
-                title="Quitar límite"
-                aria-label={`Quitar límite de ${row.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-red-50 hover:text-red-700"
-              >
-                <span className="material-symbols-outlined text-xl" aria-hidden>
-                  delete
-                </span>
-              </button>
-            )}
-          </form>
-        ) : (
-          <span>{row.limit ? formatQuantity(row.limit.amount, row.limit.unit) : 'Sin límite'}</span>
-        )}
-      </td>
-      <td className="px-4 py-2">
-        {row.level && row.percent !== null && (
+      <td className="px-3 py-2">{field('kg')}</td>
+      <td className="px-3 py-2">{field('clp')}</td>
+      <td className="whitespace-nowrap px-4 py-2">
+        {(row.kg || row.clp) && (
           <span className="flex items-center gap-2">
-            <TrafficLight level={row.level} percent={row.percent} />
-            {formatPercent(row.percent)}
+            <TrafficLight kg={row.kg} clp={row.clp} />
+            <span className="text-xs">
+              {row.kg ? formatPercent(row.kg.percent) : '—'} · {row.clp ? formatPercent(row.clp.percent) : '—'}
+            </span>
           </span>
         )}
       </td>
+      {editable && (
+        <td className="px-4 py-2">
+          <div className="flex items-center gap-1">
+            <Button type="button" size="sm" disabled={!draft.changed || busy} onClick={save}>
+              Guardar
+            </Button>
+            {(row.kg || row.clp) && (
+              <IconButton
+                icon="delete"
+                variant="text"
+                disabled={busy}
+                onClick={() => void apply(onRemove)}
+                ariaLabel={`Quitar límites de ${row.name}`}
+              />
+            )}
+          </div>
+        </td>
+      )}
     </tr>
   );
 }
@@ -316,51 +300,40 @@ function SettingsForm({
 }) {
   const [warningPct, setWarning] = useState(String(settings.warningPct));
   const [dangerPct, setDanger] = useState(String(settings.dangerPct));
-  const [defaultUnit, setUnit] = useState(settings.defaultUnit);
+  const digits = (value: string) => value.replace(/\D/g, '').slice(0, 3);
+
+  const legend = [
+    ['ok', `Menos de ${settings.warningPct}%`],
+    ['warning', `${settings.warningPct}% a menos de ${settings.dangerPct}%`],
+    ['danger', `${settings.dangerPct}% a 100%`],
+    ['exceeded', 'Sobre 100%'],
+  ] as const;
 
   return (
     <form
-      className="flex flex-wrap items-end gap-4 rounded-xl border border-gray-200 bg-white p-4 text-sm"
+      className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave({ warningPct: Number(warningPct), dangerPct: Number(dangerPct), defaultUnit });
+        onSave({ warningPct: Number(warningPct), dangerPct: Number(dangerPct) });
       }}
     >
-      <label className="flex flex-col gap-1 font-semibold">
-        Amarillo desde (%)
-        <input type="number" min={1} max={99} required value={warningPct} onChange={(e) => setWarning(e.target.value)} className={`w-32 ${inputClass}`} />
-      </label>
-      <label className="flex flex-col gap-1 font-semibold">
-        Rojo desde (%)
-        <input type="number" min={2} max={100} required value={dangerPct} onChange={(e) => setDanger(e.target.value)} className={`w-32 ${inputClass}`} />
-      </label>
-      <label className="flex flex-col gap-1 font-semibold">
-        Unidad por defecto
-        <select value={defaultUnit} onChange={(e) => setUnit(e.target.value as LimitUnit)} className={inputClass}>
-          <option value="kg">Kilos</option>
-          <option value="clp">Pesos</option>
-        </select>
-      </label>
-      <button type="submit" className={buttonClass}>
-        Guardar semáforo
-      </button>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-600">
-        <Legend level="ok" text={`Menos de ${settings.warningPct}%`} />
-        <Legend level="warning" text={`${settings.warningPct}% a menos de ${settings.dangerPct}%`} />
-        <Legend level="danger" text={`${settings.dangerPct}% a 100%`} />
-        <Legend level="exceeded" text="Sobre 100%" />
-      </p>
+      <div className="w-40">
+        <TextField label="Amarillo desde (%)" value={warningPct} onChange={(e) => setWarning(digits(e.target.value))} inputMode="numeric" required />
+      </div>
+      <div className="w-40">
+        <TextField label="Naranja desde (%)" value={dangerPct} onChange={(e) => setDanger(digits(e.target.value))} inputMode="numeric" required />
+      </div>
+      <Button type="submit">Guardar semáforo</Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-gray-600">
+        {legend.map(([level, text]) => (
+          <span key={level} className="flex items-center gap-1">
+            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: LEVEL_COLOR[level] }} aria-hidden />
+            {text}
+          </span>
+        ))}
+        <span>Círculo: izquierda kilos, derecha pesos.</span>
+      </div>
     </form>
-  );
-}
-
-function Legend({ level, text }: { level: 'ok' | 'warning' | 'danger' | 'exceeded'; text: string }) {
-  const sample = { ok: 0, warning: 70, danger: 90, exceeded: 101 }[level];
-  return (
-    <span className="flex items-center gap-1">
-      <TrafficLight level={level} percent={sample} />
-      {text}
-    </span>
   );
 }
 
@@ -371,34 +344,33 @@ function CopyForm({
   seasons: SeasonChoice[];
   onCopy: (fromSeasonId: number) => Promise<void>;
 }) {
-  const [from, setFrom] = useState('');
+  const [from, setFrom] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="flex items-end gap-2">
-      <label className="flex flex-col gap-1 text-sm font-semibold">
-        Copiar límites desde
-        <select value={from} onChange={(event) => setFrom(event.target.value)} className={inputClass}>
-          <option value="">Elegir temporada</option>
-          {seasons.map((season) => (
-            <option key={season.id} value={season.id}>
-              {season.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
+    <div className="flex items-center gap-2">
+      <div className="w-64">
+        <Select
+          label="Copiar límites desde"
+          options={seasons.map((season) => ({ id: season.id, label: season.name }))}
+          value={from}
+          onChange={(value) => setFrom(value === null ? null : Number(value))}
+        />
+      </div>
+      <Button
         type="button"
-        disabled={!from || busy}
+        variant="outlined"
+        disabled={!from}
+        loading={busy}
         onClick={async () => {
+          if (!from) return;
           setBusy(true);
-          await onCopy(Number(from));
+          await onCopy(from);
           setBusy(false);
         }}
-        className={buttonClass}
       >
         Copiar
-      </button>
+      </Button>
     </div>
   );
 }

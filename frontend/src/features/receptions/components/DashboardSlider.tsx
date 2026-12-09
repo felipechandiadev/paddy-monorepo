@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import AuroraBackground from '@/features/dashboard/components/AuroraBackground';
+import LimitsPanel, { LimitsQuery } from '@/features/purchase-limits/components/LimitsPanel';
 import type { ReceptionListItem } from '../types/receptions.types';
 import {
   PendingReceptionsList,
@@ -20,6 +21,10 @@ import {
 const OpenPendingContext = createContext<(query: PendingReceptionsQuery) => void>(() => {});
 
 export const useOpenPendingReceptions = () => useContext(OpenPendingContext);
+
+const OpenLimitsContext = createContext<(query: LimitsQuery) => void>(() => {});
+
+export const useOpenLimits = () => useContext(OpenLimitsContext);
 
 const DURATION_MS = 350;
 const LIST_WIDTH = 'md:w-[clamp(560px,45vw,760px)]';
@@ -50,6 +55,8 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
   const [closingTo, setClosingTo] = useState<number | null>(null);
   const [query, setQuery] = useState<PendingReceptionsQuery | null>(null);
   const [selected, setSelected] = useState<ReceptionListItem | null>(null);
+  /** Si hay consulta de límites, la columna muestra límites en vez de recepciones. */
+  const [limits, setLimits] = useState<LimitsQuery | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -63,8 +70,21 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
     (next: PendingReceptionsQuery) => {
       cancelClose();
       setQuery(next);
+      setLimits(null);
       setSelected(null);
       setOpenCount((count) => count + 1); // recarga la lista en cada apertura
+      setColumns(1);
+    },
+    [cancelClose],
+  );
+
+  const openLimits = useCallback(
+    (next: LimitsQuery) => {
+      cancelClose();
+      setLimits(next);
+      setQuery(null);
+      setSelected(null);
+      setOpenCount((count) => count + 1);
       setColumns(1);
     },
     [cancelClose],
@@ -104,6 +124,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
 
   return (
     <OpenPendingContext.Provider value={open}>
+    <OpenLimitsContext.Provider value={openLimits}>
       <div ref={containerRef} className="flex h-full overflow-x-auto overflow-y-hidden print:h-auto">
         {/* Se angosta al abrir columnas; sus tarjetas se reacomodan hacia abajo */}
         <div className="relative w-full shrink-0 bg-white [container-type:inline-size] md:w-auto md:min-w-[320px] md:flex-1 md:shrink">
@@ -113,6 +134,11 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
             {children}
           </div>
         </div>
+        {columns >= 1 && limits && (
+          <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
+            <LimitsPanel key={openCount} {...limits} onClose={() => closeTo(0)} />
+          </Column>
+        )}
         {columns >= 1 && query && (
           <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
             <PendingReceptionsList
@@ -134,6 +160,7 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
           </Column>
         )}
       </div>
+    </OpenLimitsContext.Provider>
     </OpenPendingContext.Provider>
   );
 }

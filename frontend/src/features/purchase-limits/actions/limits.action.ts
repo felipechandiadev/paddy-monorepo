@@ -5,10 +5,11 @@ import { authOptions } from '@/lib/auth.config';
 import type {
   ActionResult,
   EvaluateInput,
-  Limit,
+  LimitAmounts,
   LimitEvaluation,
   LimitOverview,
   LimitSettings,
+  LimitStatus,
   ProducerLimit,
 } from '../types';
 
@@ -47,6 +48,10 @@ export async function fetchProducerLimit(seasonId: number, producerId: number) {
   return request<ProducerLimit>(`/${Number(seasonId)}/${Number(producerId)}`);
 }
 
+export async function fetchLimitStatus(seasonId?: number) {
+  return request<LimitStatus>(`/status${seasonId ? `?seasonId=${Number(seasonId)}` : ''}`);
+}
+
 export async function evaluatePurchaseLimit(input: EvaluateInput) {
   const query = new URLSearchParams({
     producerId: String(input.producerId),
@@ -59,8 +64,11 @@ export async function evaluatePurchaseLimit(input: EvaluateInput) {
   return request<LimitEvaluation>(`/evaluate?${query}`);
 }
 
-export async function savePurchaseLimit(seasonId: number, producerId: number, limit: Limit) {
-  return request(`/${Number(seasonId)}/${Number(producerId)}`, 'PUT', limit);
+export async function savePurchaseLimit(seasonId: number, producerId: number, limits: LimitAmounts) {
+  return request(`/${Number(seasonId)}/${Number(producerId)}`, 'PUT', {
+    kgAmount: limits.kgAmount,
+    clpAmount: limits.clpAmount,
+  });
 }
 
 export async function removePurchaseLimit(seasonId: number, producerId: number) {
@@ -71,7 +79,6 @@ export async function saveLimitSettings(settings: LimitSettings) {
   return request<LimitSettings>('/settings', 'PUT', {
     warningPct: settings.warningPct,
     dangerPct: settings.dangerPct,
-    defaultUnit: settings.defaultUnit,
   });
 }
 

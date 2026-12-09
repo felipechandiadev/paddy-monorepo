@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { useCan } from '@/shared/hooks/useCan';
+import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
 import IconButton from '@/shared/components/ui/IconButton/IconButton';
 import { Producer } from '../types/producers.types';
 
@@ -21,6 +23,8 @@ export default function ProducersDataGrid({
   onDelete,
 }: ProducersDataGridProps) {
   const { can } = useCan();
+  // Temporada activa
+  const limitOf = useLimitStatus([null], producers);
   if (isLoading) {
     return (
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-8 text-center">
@@ -48,7 +52,15 @@ export default function ProducersDataGrid({
             {producers.map((producer) => (
               <tr key={producer.id} className="hover:bg-gray-50 transition">
                 <td className="px-6 py-3 text-gray-700">{producer.rut}</td>
-                <td className="px-6 py-3 text-gray-900 font-medium">{producer.name}</td>
+                <td className="px-6 py-3 text-gray-900 font-medium">
+                  <span className="flex items-center gap-2">
+                    <TrafficLight
+                      kg={limitOf(Number(producer.id))?.kg ?? null}
+                      clp={limitOf(Number(producer.id))?.clp ?? null}
+                    />
+                    {producer.name}
+                  </span>
+                </td>
                 <td className="px-6 py-3 text-gray-700">{producer.email}</td>
                 <td className="px-6 py-3 text-gray-700">{producer.phone}</td>
                 <td className="px-6 py-3 text-gray-700">{producer.city}</td>

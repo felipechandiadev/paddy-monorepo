@@ -3,6 +3,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { TextField } from '@/shared/components/ui/TextField/TextField';
 import AutoComplete from '@/shared/components/ui/AutoComplete/AutoComplete';
+import TrafficLight from '@/features/purchase-limits/components/TrafficLight';
+import { useLimitStatus } from '@/features/purchase-limits/hooks/useLimitStatus';
+import { describeMeters } from '@/features/purchase-limits/format';
 import IconButton from '@/shared/components/ui/IconButton/IconButton';
 import { fetchProducers as fetchProducersAction } from '@/features/producers/actions/producers.action';
 import CreateProducerDialog from '@/features/producers/components/CreateProducerDialog';
@@ -18,6 +21,8 @@ interface ReceptionGeneralDataProps {
   disableRiceTypeSelection?: boolean;
   disableDefaultTemplateLoad?: boolean;
   producerAutocompleteRef?: React.RefObject<HTMLInputElement>;
+  /** Temporada del semáforo al editar; sin ella, la activa. */
+  limitSeasonId?: number;
 }
 
 interface ProducerOption {
@@ -75,6 +80,7 @@ export default function ReceptionGeneralData({
   disableRiceTypeSelection = false,
   disableDefaultTemplateLoad = false,
   producerAutocompleteRef,
+  limitSeasonId,
 }: ReceptionGeneralDataProps) {
   const { data, setData, template, setTemplate, setTemplateReady } = useReceptionContext();
 
@@ -222,6 +228,8 @@ export default function ReceptionGeneralData({
   useEffect(() => {
     void loadRiceTypes();
   }, [loadRiceTypes]);
+
+  const limitStatus = useLimitStatus([limitSeasonId ?? null])(data.producerId, limitSeasonId);
 
   const selectedProducer = useMemo(
     () => producers.find((producer) => producer.id === data.producerId) || null,
@@ -477,6 +485,12 @@ export default function ReceptionGeneralData({
           inputRef={producerAutocompleteRef}
           required
         />
+        {limitStatus && (
+          <p className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+            <TrafficLight kg={limitStatus.kg} clp={limitStatus.clp} />
+            Lleva {describeMeters(limitStatus)}
+          </p>
+        )}
 
         {/* Tipo de Arroz */}
         <AutoComplete<RiceType>

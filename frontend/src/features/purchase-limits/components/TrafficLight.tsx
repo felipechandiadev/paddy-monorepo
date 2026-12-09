@@ -1,30 +1,33 @@
-import { formatPercent } from '../format';
-import type { LimitLevel } from '../types';
+import { describeMeters } from '../format';
+import type { LimitLevel, Meters } from '../types';
 
-const STYLES: Record<LimitLevel, { color: string; label: string }> = {
-  ok: { color: 'bg-emerald-500', label: 'Dentro del límite' },
-  warning: { color: 'bg-amber-400', label: 'Acercándose al límite' },
-  danger: { color: 'bg-red-600', label: 'Muy cerca del límite' },
-  exceeded: { color: 'bg-red-600', label: 'Límite superado' },
+export const LEVEL_COLOR: Record<LimitLevel, string> = {
+  ok: '#10b981',
+  warning: '#facc15',
+  danger: '#f97316',
+  exceeded: '#dc2626',
 };
+const NO_LIMIT_COLOR = '#d1d5db';
 
-export default function TrafficLight({ level, percent }: { level: LimitLevel; percent: number }) {
-  const { color, label } = STYLES[level];
-  const text = `${label} (${formatPercent(percent)})`;
+/** Círculo partido: izquierda kg, derecha pesos. Sin ningún límite no se dibuja. */
+export default function TrafficLight({ kg, clp, size = 18 }: Meters & { size?: number }) {
+  if (!kg && !clp) return null;
+  const text = describeMeters({ kg, clp });
 
   return (
-    <span
+    <svg
       role="img"
       aria-label={text}
-      title={text}
-      data-level={level}
-      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ${color}`}
+      viewBox="0 0 20 20"
+      width={size}
+      height={size}
+      className="inline-block shrink-0 align-middle"
+      data-kg={kg?.level ?? 'none'}
+      data-clp={clp?.level ?? 'none'}
     >
-      {level === 'exceeded' && (
-        <svg viewBox="0 0 10 10" className="h-2 w-2" aria-hidden>
-          <path d="M2 2l6 6M8 2L2 8" stroke="white" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      )}
-    </span>
+      <title>{text}</title>
+      <path d="M9.25 0.03 A10 10 0 0 0 9.25 19.97 Z" fill={kg ? LEVEL_COLOR[kg.level] : NO_LIMIT_COLOR} />
+      <path d="M10.75 0.03 A10 10 0 0 1 10.75 19.97 Z" fill={clp ? LEVEL_COLOR[clp.level] : NO_LIMIT_COLOR} />
+    </svg>
   );
 }

@@ -379,6 +379,7 @@ export async function fetchReceptions(
       id: reception.id,
       producerId: Number(reception.producerId ?? reception.producer?.id ?? 0) || undefined,
       producer: reception.producer?.name || reception.producer || '',
+      seasonId: Number(reception.seasonId ?? reception.season?.id ?? 0) || undefined,
       season:
         reception.season?.name ||
         reception.season?.code ||

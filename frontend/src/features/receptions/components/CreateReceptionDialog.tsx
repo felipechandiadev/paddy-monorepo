@@ -852,7 +852,7 @@ function CreateReceptionDialogContent({
   const [checkingLimit, setCheckingLimit] = React.useState(false);
   const limitInput = {
     producerId: Number(data.producerId),
-    kg: Number(data.paddyNet) || 0,
+    kg: Math.max(0, Math.floor(Number(data.paddyNet) || 0)),
     price: Number(data.price) || 0,
     excludeReceptionId: isEditMode ? Number(initialReception?.id) || undefined : undefined,
   };
@@ -893,7 +893,7 @@ function CreateReceptionDialogContent({
     setCheckingLimit(true);
     const check = await evaluatePurchaseLimit(limitInput).catch(() => null);
     setCheckingLimit(false);
-    if (check?.success && check.data.after?.level === 'exceeded') {
+    if (check?.success && [check.data.kg, check.data.clp].some((meter) => meter?.level === 'exceeded')) {
       setExceededLimit(check.data);
       return;
     }
@@ -984,6 +984,7 @@ function CreateReceptionDialogContent({
               disableProducerSelection={isEditMode}
               disableRiceTypeSelection={isEditMode}
               disableDefaultTemplateLoad={isEditMode}
+              limitSeasonId={isEditMode ? initialReception?.seasonId : undefined}
               producerAutocompleteRef={producerAutocompleteRef}
             />
           </div>
@@ -997,12 +998,15 @@ function CreateReceptionDialogContent({
         </div>
 
         {/* Columna Derecha - Resumen/Totales */}
-        <div className="w-80 overflow-y-auto p-6 bg-white flex flex-col">
-          <ReceptionSummary />
+        <div className="w-80 overflow-hidden bg-white flex flex-col">
+          <div className="flex-1 overflow-y-auto px-6 pt-6 pb-3">
+            <ReceptionSummary />
+          </div>
+
+          {/* Aviso y botones, siempre a la vista */}
+          <div className="border-t px-6 pt-3 pb-6">
           <ReceptionLimitNotice {...limitInput} />
-          
-          {/* Footer con botones - pegado al bottom */}
-          <div className="flex gap-2 mt-auto pt-6 border-t">
+          <div className="flex gap-2">
             <Button
               variant="secondary"
               onClick={handleCloseDialog}
@@ -1014,6 +1018,7 @@ function CreateReceptionDialogContent({
             <Button loading={loading || initializingEditData || checkingLimit} type="submit" className="flex-1">
               Guardar
             </Button>
+          </div>
           </div>
         </div>
       </form>
