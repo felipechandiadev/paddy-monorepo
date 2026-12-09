@@ -119,6 +119,30 @@ export function useCardOrder(defaultIds: string[]) {
 
   useEffect(() => () => stopDrag.current?.(), []);
 
+  // Al cambiar el número de columnas (p. ej. al abrir un detalle), las tarjetas se deslizan
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const columnCount = () => getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    let columns = columnCount();
+    const observer = new ResizeObserver(() => {
+      const next = columnCount();
+      const changed = next !== columns;
+      columns = next;
+      for (const el of cardsIn(grid)) {
+        const id = el.dataset.cardId!;
+        const before = positions.current.get(id);
+        positions.current.set(id, { left: el.offsetLeft, top: el.offsetTop });
+        if (!changed || !before || drag.current || reducedMotion()) continue;
+        const dx = before.left - el.offsetLeft;
+        const dy = before.top - el.offsetTop;
+        if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], SLIDE);
+      }
+    });
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
+
   const handleProps = useCallback(
     (id: string) => ({
       onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {

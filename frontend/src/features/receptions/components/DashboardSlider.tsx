@@ -21,53 +21,84 @@ const OpenPendingContext = createContext<(query: PendingReceptionsQuery) => void
 
 export const useOpenPendingReceptions = () => useContext(OpenPendingContext);
 
+const DURATION_MS = 350;
+const LIST_WIDTH = 'md:w-[clamp(560px,45vw,760px)]';
+const DETAIL_WIDTH = 'md:w-[clamp(320px,24vw,420px)]';
+
+/** La columna crece desde cero (o vuelve a cero); su contenido mantiene el ancho final. */
+function Column({ width, closing, children }: { width: string; closing: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`w-full shrink-0 overflow-hidden ${width} ${
+        closing
+          ? 'pointer-events-none motion-safe:animate-[column-close_0.35s_cubic-bezier(0.22,0.8,0.24,1)_forwards]'
+          : 'motion-safe:animate-[column-open_0.35s_cubic-bezier(0.22,0.8,0.24,1)]'
+      }`}
+    >
+      <div className={`h-full w-screen ${width}`}>{children}</div>
+    </div>
+  );
+}
+
 /**
  * Columnas en cascada: panel principal | lista | detalle.
  * Cada paso agrega una columna a la derecha y el panel principal se reacomoda.
  */
 export default function DashboardSlider({ children }: { children: ReactNode }) {
   const [columns, setColumns] = useState(0);
+  /** Columnas que quedarán al terminar la animación de cierre. */
+  const [closingTo, setClosingTo] = useState<number | null>(null);
   const [query, setQuery] = useState<PendingReceptionsQuery | null>(null);
   const [selected, setSelected] = useState<ReceptionListItem | null>(null);
   const [openCount, setOpenCount] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const open = useCallback((next: PendingReceptionsQuery) => {
+  const cancelClose = useCallback(() => {
     clearTimeout(closeTimer.current);
-    setQuery(next);
-    setSelected(null);
-    setOpenCount((count) => count + 1); // recarga la lista en cada apertura
-    setColumns(1);
+    setClosingTo(null);
   }, []);
 
-  /** Deja `keep` columnas: primero desplaza de vuelta y luego las quita. */
+  const open = useCallback(
+    (next: PendingReceptionsQuery) => {
+      cancelClose();
+      setQuery(next);
+      setSelected(null);
+      setOpenCount((count) => count + 1); // recarga la lista en cada apertura
+      setColumns(1);
+    },
+    [cancelClose],
+  );
+
   const closeTo = useCallback((keep: number) => {
-    const container = containerRef.current;
-    if (!container) return;
-    const removed = Array.from(container.children).slice(keep + 1) as HTMLElement[];
-    const removedWidth = removed.reduce((total, column) => total + column.offsetWidth, 0);
-    container.scrollTo({
-      left: Math.max(0, container.scrollWidth - removedWidth - container.clientWidth),
-      behavior: 'smooth',
-    });
     clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setColumns(keep), 300);
+    setClosingTo(keep);
+    closeTimer.current = setTimeout(() => {
+      setColumns(keep);
+      setClosingTo(null);
+    }, DURATION_MS);
   }, []);
 
-  // Al agregar una columna, desplazar hasta que quede a la vista.
+  // Si las columnas no caben (celular), el desplazamiento acompaña a la que se abre
   useEffect(() => {
     const container = containerRef.current;
-    if (columns > 0) container?.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+    if (!container || columns === 0) return;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function follow(now) {
+      container.scrollLeft = container.scrollWidth;
+      if (now - start < DURATION_MS + 50) frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [columns, openCount]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && columns > 0) closeTo(columns - 1);
+      const remaining = closingTo ?? columns;
+      if (event.key === 'Escape' && remaining > 0) closeTo(remaining - 1);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [columns, closeTo]);
+  }, [columns, closingTo, closeTo]);
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
@@ -83,24 +114,24 @@ export default function DashboardSlider({ children }: { children: ReactNode }) {
           </div>
         </div>
         {columns >= 1 && query && (
-          <div className="w-full shrink-0 motion-safe:animate-[column-in_0.25s_ease-out] md:w-[clamp(560px,45vw,760px)]">
+          <Column width={LIST_WIDTH} closing={closingTo !== null && closingTo < 1}>
             <PendingReceptionsList
               key={openCount}
               {...query}
               selectedId={columns === 2 ? selected?.id : undefined}
               onSelect={(reception) => {
-                clearTimeout(closeTimer.current);
+                cancelClose();
                 setSelected(reception);
                 setColumns(2);
               }}
               onClose={() => closeTo(0)}
             />
-          </div>
+          </Column>
         )}
         {columns === 2 && selected && (
-          <div className="w-full shrink-0 motion-safe:animate-[column-in_0.25s_ease-out] md:w-[clamp(320px,24vw,420px)]">
+          <Column width={DETAIL_WIDTH} closing={closingTo !== null && closingTo < 2}>
             <ReceptionDetail reception={selected} onClose={() => closeTo(1)} />
-          </div>
+          </Column>
         )}
       </div>
     </OpenPendingContext.Provider>

@@ -707,11 +707,17 @@ body {
     }
   }
 
-/* Entrada de las columnas en cascada del panel principal */
-@keyframes column-in {
+/* Apertura y cierre de las columnas en cascada del panel principal */
+@keyframes column-open {
   from {
-    opacity: 0;
-    transform: translateX(32px);
+    width: 0;
+    opacity: 0.3;
+  }
+}
+@keyframes column-close {
+  to {
+    width: 0;
+    opacity: 0.3;
   }
 }
 

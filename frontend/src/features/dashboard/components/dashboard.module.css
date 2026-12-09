@@ -11,7 +11,7 @@
   position: absolute;
   width: 55%;
   height: 65%;
-  filter: blur(70px);
+  /* Sin filter: blur: el degradado ya es suave y el filtro frenaba las animaciones */
   opacity: 0.3;
   animation: drift 20s ease-in-out infinite alternate;
 }
@@ -88,8 +88,6 @@
   background: var(--tint);
   border: 1px solid #e5e7eb;
   border-radius: 20px;
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease;
