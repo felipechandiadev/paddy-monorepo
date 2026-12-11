@@ -865,14 +865,27 @@ const NewSettlementDialog: React.FC<NewSettlementDialogProps> = ({
         const amount = Number(String(p.amount ?? '').replace(/[^\d.-]/g, ''));
         return !Number.isFinite(amount) || amount <= 0;
       });
-      if (missingAmounts) summaryItems.push('Monto de pago (todas las lineas)');
+      if (missingAmounts) {
+        summaryItems.push('Monto de pago (todas las lineas)');
+      } else {
+        const paymentsTotal = paymentDetails.reduce(
+          (sum, p) => sum + Number(String(p.amount ?? '').replace(/[^\d.-]/g, '')),
+          0,
+        );
+        const difference = Math.round(finalBalanceToPay) - Math.round(paymentsTotal);
+        if (Math.abs(difference) > 1) {
+          summaryItems.push(
+            `Los pagos deben sumar ${currencyFormatter.format(finalBalanceToPay)} (${difference > 0 ? 'faltan' : 'sobran'} ${currencyFormatter.format(Math.abs(difference))})`,
+          );
+        }
+      }
     }
     if (summaryItems.length > 0) {
       sections.push({ section: 'Resumen y pago (Paso 4)', items: summaryItems });
     }
 
     return sections;
-  }, [selectedReceptionIds, serviceInvoices, purchaseInvoice, paymentDetails]);
+  }, [selectedReceptionIds, serviceInvoices, purchaseInvoice, paymentDetails, finalBalanceToPay]);
 
   const isLiquidarEnabled = useMemo(
     () => missingRequirements.length === 0 && !isLiquidatingSettlement,

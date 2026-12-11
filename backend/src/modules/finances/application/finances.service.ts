@@ -3471,6 +3471,35 @@ export class FinancesService {
       const paymentsToPersist =
         paymentList.length > 0 ? paymentList : [{} as Record<string, unknown>];
 
+      // La suma de los pagos debe ser igual al monto adeudado (tolerancia ±$1 por redondeo).
+      // Un pago único sin monto usa amountDue, por lo que siempre cuadra.
+      if (paymentsToPersist.length > 1) {
+        const paymentsTotal = paymentsToPersist.reduce((sum, payment) => {
+          const parsed = Number(payment.amount);
+          return sum + (Number.isFinite(parsed) ? parsed : 0);
+        }, 0);
+        const difference = Math.round(calculation.amountDue) - Math.round(paymentsTotal);
+        if (Math.abs(difference) > 1) {
+          const clp = (value: number) =>
+            `$${Math.round(value).toLocaleString('es-CL')}`;
+          throw new BadRequestException(
+            `Los pagos suman ${clp(paymentsTotal)} pero el monto adeudado es ${clp(calculation.amountDue)} ` +
+              `(${difference > 0 ? 'faltan' : 'sobran'} ${clp(Math.abs(difference))}).`,
+          );
+        }
+      } else if (paymentsToPersist.length === 1 && paymentsToPersist[0].amount != null) {
+        const single = Number(paymentsToPersist[0].amount);
+        if (
+          Number.isFinite(single) &&
+          Math.abs(Math.round(calculation.amountDue) - Math.round(single)) > 1
+        ) {
+          throw new BadRequestException(
+            `El pago ($${Math.round(single).toLocaleString('es-CL')}) no coincide con el monto adeudado ` +
+              `($${Math.round(calculation.amountDue).toLocaleString('es-CL')}).`,
+          );
+        }
+      }
+
       for (const paymentInfo of paymentsToPersist) {
         const rawPaymentMethod = paymentInfo.paymentMethod;
         const settlementPaymentMethod: PaymentMethodEnum | null =
