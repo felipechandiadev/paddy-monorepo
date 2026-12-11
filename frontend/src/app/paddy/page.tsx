@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import PendingReceptionsCard from '@/features/receptions/components/PendingReceptionsCard';
 import { fetchReceptions } from '@/features/receptions/actions/fetch.action';
 import { fetchProducers } from '@/features/producers/actions/producers.action';
 import {
@@ -251,10 +252,11 @@ export default async function PaddyPage() {
               <p className="mt-1 text-lg font-semibold">{formatPercent(operationCoverage)} comprado</p>
               <p className="mt-0.5 text-[10px] text-slate-400">Libro de existencias · {inventorySeasonLabel}</p>
             </div>
-            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs uppercase tracking-wide text-slate-300">Recepciones por liquidar</p>
-              <p className="mt-1 text-lg font-semibold">{formatNumber(analyzedReceptions)} pendientes</p>
-            </div>
+            <PendingReceptionsCard
+              count={analyzedReceptions}
+              seasonId={dashboardStats?.season?.id ?? dashboardSeasonId ?? undefined}
+              seasonLabel={inventorySeasonLabel}
+            />
             <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-xs uppercase tracking-wide text-slate-300">Ultima actualizacion</p>
               <p className="mt-1 text-lg font-semibold">{datetimeFormatter.format(new Date())}</p>

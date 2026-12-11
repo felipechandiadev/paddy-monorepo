@@ -264,6 +264,9 @@ export interface FetchReceptionsParams {
   filters?: string;
   page?: number;
   limit?: number;
+  seasonId?: number;
+  /** false evita pedir el análisis de cada recepción (listas livianas). */
+  includeAnalysis?: boolean;
 }
 
 export interface FetchReceptionsResult {
@@ -325,6 +328,10 @@ export async function fetchReceptions(
     const normalizedFilters = params.filters?.trim();
     if (normalizedFilters) {
       queryParams.set('filters', normalizedFilters);
+    }
+
+    if (params.seasonId) {
+      queryParams.set('seasonId', String(params.seasonId));
     }
 
     queryParams.set('page', String(requestedPage));
@@ -423,7 +430,7 @@ export async function fetchReceptions(
 
     const receptionsWithAnalysis = await Promise.all(
       receptionItems.map(async (reception: ReceptionListItem) => {
-        if (reception.status === 'cancelled') {
+        if (params.includeAnalysis === false || reception.status === 'cancelled') {
           return reception;
         }
 
